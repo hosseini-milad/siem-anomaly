@@ -10,40 +10,61 @@ from data.reader import canonicalize
 from datetime import date
 import pyarrow.parquet as pq
 import pyarrow.compute as pc
-from preprocessing.features import extract_features
+from preprocessing.features import extract_features, CONTINUOUS, BINARY
 from preprocessing.transform import Transform
 from preprocessing.reduction import select_representatives
 from graph.sparse import build_graph,build_indexed_graph
 
-def chunks(root,day_filter,batch_size=BATCH_SIZE,sample_rows=50000,temporal_bins=5,seed=RANDOM_SEED):
-    """Sort one logical day by canonical timestamp; memory scales with one day."""
+def chunks(root,day_filter,batch_size=BATCH_SIZE,sample_rows=50000,temporal_bins=5,seed=RANDOM_SEED,
+           feature_only=False,return_metadata=True):
+    """Sort a logical day into chunks; optionally omit labels and source metadata.
+
+    feature_only=True requests only raw feature columns plus flow_start from
+    Parquet, so label columns are not loaded. return_metadata=False yields only
+    feature matrices rather than source paths and row offsets.
+    """
     day=date.fromisoformat(day_filter)
     paths=sorted((root/f"date={day_filter}").glob("type=*/*.parquet"))
-    data=[];times=[];files=[];offsets=[];names=[]
+    data=[];times=[]
+    if return_metadata:
+        files=[];offsets=[];names=[]
+    columns=(list(CONTINUOUS)+list(BINARY)+["src_port","dst_port","tos","flow_start"]
+             if feature_only else None)
     for path in paths:
         if path.parent.name not in ("type=normal","type=attacks"):continue
-        fid=len(names);names.append(str(path.relative_to(root)))
+        fid=len(names) if return_metadata else None
+        if return_metadata:
+            names.append(str(path.relative_to(root)))
         offset=0
         with pq.ParquetFile(path) as pf:
-            for raw in pf.iter_batches(batch_size=batch_size):
+            for raw in pf.iter_batches(batch_size=batch_size,columns=columns):
                 batch=canonicalize(raw,day,path.name)
                 x,b,c=extract_features(batch)
                 data.append(np.column_stack((x,b,c)))
                 t=batch.column(batch.schema.get_field_index("flow_start"))
                 times.append(pc.fill_null(pc.cast(t,"int64"),np.iinfo(np.int64).max).to_numpy(zero_copy_only=False))
-                files.append(np.full(len(x),fid,dtype=np.int32))
-                offsets.append(np.arange(offset,offset+len(x),dtype=np.int64))
+                if return_metadata:
+                    files.append(np.full(len(x),fid,dtype=np.int32))
+                    offsets.append(np.arange(offset,offset+len(x),dtype=np.int64))
                 offset+=len(x)
     if not data:return
-    data,times,files,offsets=map(np.concatenate,(data,times,files,offsets))
+    data=np.concatenate(data)
+    times=np.concatenate(times)
+    if return_metadata:
+        files=np.concatenate(files)
+        offsets=np.concatenate(offsets)
     order=np.argsort(times,kind="stable")
     if sample_rows is not None:
         chosen=temporal_sample_indices(times[order],sample_rows,temporal_bins,seed)
         order=order[chosen]
-    names=np.asarray(names)
+    if return_metadata:
+        names=np.asarray(names)
     for start in range(0,len(order),batch_size):
         ids=order[start:start+batch_size]
-        yield data[ids],names[files[ids]],offsets[ids]
+        if return_metadata:
+            yield data[ids],names[files[ids]],offsets[ids]
+        else:
+            yield data[ids]
 
 def temporal_sample_indices(times,sample_rows,temporal_bins,seed):
     """Label-blind proportional temporal-stratified sample without replacement."""

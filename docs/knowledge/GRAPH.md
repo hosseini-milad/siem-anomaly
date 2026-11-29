@@ -264,3 +264,35 @@ flowchart TD
 ## BRR audit fix and multi-day monthly batch
 Fixed redundancy audit: nearest-neighbour pairs at/above .999 are now flagged regardless of representative mass; both members are marked, pair list is deduplicated and written to `redundancy_pairs.csv`. No automatic deletion/merge. Added `scripts.run_period_batch`: recursively discovers completed `evaluation.json` artifacts, requires `daily_representatives.npz` and `row_scores.npz`, excludes all days before 2026-06-21 (normal-only period), runs BRR for all discovered or explicitly supplied dates in one command, then builds monthly supercomponents from all daily actual representative descriptors using existing `graph.direct_scrac` with capacity 200 immediate daily-representative children, threshold .85, lambda .20, acceptance .75. Outputs per-day BRR reports and `monthly/YYYY-MM/monthly_components.npz`, report.json, plus batch_report.json. Monthly stage is label-blind and conserves summed daily raw-row mass. It uses only available evaluated dates; it does not synthesize missing dates or claim a complete calendar month. Unit tests added/updated; execution pending.
 \n\n## Full raw-data batch orchestration\nAdded `scripts.run_full_pipeline_batch` to execute each selected logical day end-to-end: full-day chronological 10k chunks, representative selection, sparse graph, topology-constrained direct SCRAC, daily supercomponents, exact raw-row evaluation, BRR behavioral mapping/redundancy audit, then monthly SCRAC across all processed daily representatives. Default discovery includes every Parquet `date=YYYY-MM-DD` directory on/after 2026-06-21; earlier normal-only days are excluded from analysis. Explicit `--days` validates availability and cutoff. Existing train-fitted `artifacts/preprocessing/transform.npz` is reused, not refitted. Outputs are isolated under one dedicated run folder; destructive overwrite is restricted to that exact output folder and requires `--overwrite`. Tests cover discovery/cutoff/date validation. Real full-dataset run pending.\n
+
+## Ablation study — experimental execution path
+
+The ablation harness is isolated from production defaults. It requests only raw feature columns plus flow_start; label columns are not loaded and source paths/offsets are not passed to the runner. It computes structural centrality from a local indexed kNN graph on each raw chunk, then performs a controlled C/Q/D greedy representative selection. Rarity and diversity are measured from the same mixed-similarity embedding; the C/Q/D weights are provisional.
+
+```mermaid
+flowchart TD
+    A[Raw chronological chunk] --> B[Local indexed mixed-similarity kNN]
+    B --> C[Weighted-degree structural score C]
+    A --> D[Fixed random anchors]
+    D --> E[Anchor novelty / rarity Q]
+    C --> F[Greedy C-Q-D selector]
+    E --> F
+    F --> G[10 percent representative records and multiplicity]
+    G --> H[Representative sparse graph]
+    H --> I[Direct SCRAC]
+    I --> J[Full model weighted quotient with diagonal]
+    J --> K[No-diagonal negative control]
+    I --> L[Feature-medoid induced subgraph control]
+    F --> M[No-C / No-Q / No-D variants]
+    I --> N[No-hard-capacity variant with same soft penalty reference]
+    K --> O[ablation_report.json and ablation_summary.csv]
+    L --> O
+    M --> O
+    N --> O
+    J --> O
+```
+
+Implementation status: selector, capacity toggle, quotient diagnostics, runner and synthetic tests added on the experimental branch. Real-data execution and candidate-recall validation are pending. The existing production selector and default SCRAC behavior are unchanged.
+
+
+Ablation scope: C/Q/D ablations apply to the first-stage raw-chunk reduction. Direct SCRAC's internal priority-seed selector is held fixed. Current runner stops after chunk-level SCRAC and quotient representation diagnostics; daily/monthly/yearly temporal hierarchy is not recomputed.

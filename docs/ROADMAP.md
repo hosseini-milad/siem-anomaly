@@ -151,3 +151,31 @@ User accepted independent structural and behavioral mappings after two daily eva
 ## BRR audit fix and multi-day monthly batch
 Fixed redundancy audit: nearest-neighbour pairs at/above .999 are now flagged regardless of representative mass; both members are marked, pair list is deduplicated and written to `redundancy_pairs.csv`. No automatic deletion/merge. Added `scripts.run_period_batch`: recursively discovers completed `evaluation.json` artifacts, requires `daily_representatives.npz` and `row_scores.npz`, excludes all days before 2026-06-21 (normal-only period), runs BRR for all discovered or explicitly supplied dates in one command, then builds monthly supercomponents from all daily actual representative descriptors using existing `graph.direct_scrac` with capacity 200 immediate daily-representative children, threshold .85, lambda .20, acceptance .75. Outputs per-day BRR reports and `monthly/YYYY-MM/monthly_components.npz`, report.json, plus batch_report.json. Monthly stage is label-blind and conserves summed daily raw-row mass. It uses only available evaluated dates; it does not synthesize missing dates or claim a complete calendar month. Unit tests added/updated; execution pending.
 \n\n## Full raw-data batch orchestration\nAdded `scripts.run_full_pipeline_batch` to execute each selected logical day end-to-end: full-day chronological 10k chunks, representative selection, sparse graph, topology-constrained direct SCRAC, daily supercomponents, exact raw-row evaluation, BRR behavioral mapping/redundancy audit, then monthly SCRAC across all processed daily representatives. Default discovery includes every Parquet `date=YYYY-MM-DD` directory on/after 2026-06-21; earlier normal-only days are excluded from analysis. Explicit `--days` validates availability and cutoff. Existing train-fitted `artifacts/preprocessing/transform.npz` is reused, not refitted. Outputs are isolated under one dedicated run folder; destructive overwrite is restricted to that exact output folder and requires `--overwrite`. Tests cover discovery/cutoff/date validation. Real full-dataset run pending.\n
+
+## Ablation study harness — implemented; real-data execution pending
+
+Added a separate experimental C/Q/D representative selector and an end-to-end ablation runner. Production defaults remain unchanged.
+
+- C (structural): log-normalized weighted-degree centrality from a local indexed mixed-similarity kNN graph built on each raw 10,000-row chunk.
+- Q (rarity): low maximum mixed similarity to a fixed random anchor set. This is an anchor-novelty proxy, not independently validated semantic rarity.
+- D (diversity): low maximum mixed similarity to representatives already selected.
+- Full model uses provisional weights C=0.35, Q=0.25, D=0.40. Ablations renormalize the remaining active weights. These weights are experimental defaults, not paper-derived or scientifically accepted.
+- The structural graph uses the current cKDTree candidate pool and exact mixed-similarity reranking. Candidate recall for this use must be measured before claiming centrality fidelity.
+- Direct SCRAC now exposes a priority-index input and an opt-in hard-capacity switch. In the no-hard-cap control, the cubic size penalty still uses the same K=200 reference, isolating the hard gate.
+- Graph controls are evaluated on the fixed Full Model partition: weighted quotient with diagonal, one-feature-medoid induced subgraph without weight aggregation, and quotient with its diagonal removed. The diagonal/2 is the internal undirected edge weight; removing it is a negative control, not a valid production representation.
+- The runner requests only the feature columns plus flow_start from Parquet (feature_only=True); label columns are not loaded and source paths/offsets are not returned to the runner. The type=normal/type=attacks directory names are used only to enumerate input partitions. It reuses the frozen transform and samples proportionally across equal-duration temporal bins by default (50,000 rows, five bins, five 10,000-row chunks).
+- Outputs are local only: ablation_report.json and ablation_summary.csv. Do not commit raw data, mappings or generated graph artifacts.
+
+Run synthetic tests:
+`python -m pytest tests/test_reduction.py tests/test_direct_scrac.py tests/test_ablation.py tests/test_ablation_runner.py -q`
+
+Run a 50k temporal pilot:
+`python -m scripts.run_ablation_study --root dataset/parquet --day 2026-06-21 --transform artifacts/preprocessing/transform.npz --output artifacts/ablation/2026-06-21-50k --sample-rows 50000 --temporal-bins 5 --max-chunks 5`
+
+A full-day run must be explicit:
+`python -m scripts.run_ablation_study --root dataset/parquet --day 2026-06-21 --transform artifacts/preprocessing/transform.npz --output artifacts/ablation/2026-06-21-full --full-day --max-chunks 0`
+
+The real-data ablation, cKDTree candidate-recall validation, multi-day replication, sensitivity to C/Q/D weights and review of no-capacity behavior remain pending. Do not replace production settings based on the pilot alone.
+
+
+Ablation scope clarification: the C/Q/D toggles affect the first-stage raw-chunk representative reduction. The subsequent Direct SCRAC internal priority-seed selector remains fixed to the existing implementation. The runner stops at chunk-level SCRAC and graph-representation diagnostics; it does not rebuild the day/month/year temporal hierarchy. Peak RSS, path stretch and spectral distortion remain future measurements.

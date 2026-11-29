@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "status": "stage_5_hierarchy_prototype_implemented_unit_tests_passed_real_data_pending",
-  "current_stage": "Temporal hierarchy redesign — chunk components to daily, monthly and yearly super-components",
+  "status": "ablation_harness_implemented_synthetic_tests_added_real_data_pending",
+  "current_stage": "Ablation study — C/Q/D selection, hard capacity and quotient graph controls",
   "nodes": [
     {
       "id": "data",
@@ -355,6 +355,94 @@
       "stage": 5,
       "status": "added_execution_pending",
       "description": "Tests temporal day/month/year grouping, strict complete-link non-transitivity, represented-row capacity, and input validation."
+    },
+    {
+      "id": "cqd_representative_selector",
+      "kind": "algorithm",
+      "path": "preprocessing/reduction.py",
+      "stage": 8.1,
+      "status": "implemented_synthetic_tests_added_real_data_pending",
+      "description": "Experimental greedy representative selector with C weighted-degree centrality, Q anchor novelty and D selected-set diversity; default weights 0.35/0.25/0.40 are provisional. Existing production selector remains unchanged."
+    },
+    {
+      "id": "direct_scrac_capacity_ablation",
+      "kind": "function_option",
+      "path": "graph/direct_scrac.py",
+      "stage": 8.1,
+      "status": "implemented_synthetic_test_added",
+      "description": "Direct SCRAC accepts explicit priority indices and an enforce_capacity switch. Disabling the hard gate retains the same K reference in the cubic size penalty."
+    },
+    {
+      "id": "quotient_graph_ablation",
+      "kind": "module",
+      "path": "evaluation/ablation.py",
+      "stage": 8.1,
+      "status": "implemented_synthetic_tests_added",
+      "description": "Read-only weighted quotient, no-diagonal negative control, and feature-medoid induced-subgraph diagnostics. Quotient diagonal/2 records internal undirected edge weight."
+    },
+    {
+      "id": "ablation_runner",
+      "kind": "script",
+      "path": "scripts/run_ablation_study.py",
+      "stage": 8.1,
+      "status": "implemented_real_data_execution_pending",
+      "description": "Runs Full C/Q/D, single-component ablations, no-hard-capacity and two graph-representation controls on the same temporally sampled raw Parquet chunks. Writes local JSON and CSV summaries; reads no attack/normal labels."
+    },
+    {
+      "id": "ablation_selector_tests",
+      "kind": "test",
+      "path": "tests/test_reduction.py",
+      "stage": 8.1,
+      "status": "added_execution_pending",
+      "description": "Tests deterministic C/Q/D selection, representative budget, mapping mass conservation, rare-proxy diagnostics and weight renormalization."
+    },
+    {
+      "id": "ablation_capacity_tests",
+      "kind": "test",
+      "path": "tests/test_direct_scrac.py",
+      "stage": 8.1,
+      "status": "added_execution_pending",
+      "description": "Tests that disabling the hard capacity gate permits larger groups while preserving the same soft penalty reference and raw mass conservation."
+    },
+    {
+      "id": "ablation_graph_tests",
+      "kind": "test",
+      "path": "tests/test_ablation.py",
+      "stage": 8.1,
+      "status": "added_execution_pending",
+      "description": "Tests weighted quotient internal/external edge accounting, exact internal weight loss after diagonal removal and medoid-induced subgraph construction."
+    },
+    {
+      "id": "ablation_artifacts",
+      "kind": "artifact",
+      "path": "artifacts/ablation/",
+      "stage": 8.1,
+      "status": "local_outputs_not_generated",
+      "description": "Local ablation_report.json and ablation_summary.csv; do not commit raw data, row mappings or generated graph artifacts."
+    },
+    {
+      "id": "ablation_runner_tests",
+      "kind": "test",
+      "path": "tests/test_ablation_runner.py",
+      "stage": 8.1,
+      "status": "added_execution_pending",
+      "description": "Smoke test imports the runner and asserts all seven requested ablation variants are exposed."
+    },
+    {
+      "id": "feature_only_chunk_reader",
+      "kind": "function_option",
+      "path": "graph/pilot.py",
+      "stage": 8.1,
+      "status": "implemented",
+      "description": "graph.pilot.chunks supports feature_only=True and return_metadata=False so the ablation runner requests only feature columns plus flow_start and receives no source paths or offsets."
+    },
+    {
+      "id": "ablation_pilot_chunk_tests",
+      "kind": "test",
+      "path": "tests/test_pilot_chunks.py",
+      "stage": 8.1,
+      "status": "added_execution_pending",
+      "description": "Creates Parquet data with deliberately non-castable label columns and verifies feature-only chunk reading succeeds without requesting those columns."
     }
   ],
   "edges": [
@@ -654,6 +742,72 @@
       "to": "hierarchy_artifact",
       "relation": "temporal_supercomponent_membership_and_reports",
       "status": "planned"
+    },
+    {
+      "from": "graph.sparse.build_indexed_graph",
+      "to": "cqd_representative_selector",
+      "relation": "provides_local_weighted_degree_centrality_graph",
+      "status": "implemented"
+    },
+    {
+      "from": "cqd_representative_selector",
+      "to": "ablation_runner",
+      "relation": "provides_full_and_single_component_selection_variants",
+      "status": "implemented"
+    },
+    {
+      "from": "direct_scrac_capacity_ablation",
+      "to": "ablation_runner",
+      "relation": "provides_hard_capacity_control",
+      "status": "implemented"
+    },
+    {
+      "from": "quotient_graph_ablation",
+      "to": "ablation_runner",
+      "relation": "provides_weighted_quotient_induced_and_no_diagonal_controls",
+      "status": "implemented"
+    },
+    {
+      "from": "ablation_runner",
+      "to": "ablation_artifacts",
+      "relation": "produces_local_csv_and_json",
+      "status": "implemented"
+    },
+    {
+      "from": "cqd_representative_selector",
+      "to": "ablation_selector_tests",
+      "relation": "tested_by",
+      "status": "test_added"
+    },
+    {
+      "from": "direct_scrac_capacity_ablation",
+      "to": "ablation_capacity_tests",
+      "relation": "tested_by",
+      "status": "test_added"
+    },
+    {
+      "from": "quotient_graph_ablation",
+      "to": "ablation_graph_tests",
+      "relation": "tested_by",
+      "status": "test_added"
+    },
+    {
+      "from": "ablation_runner",
+      "to": "ablation_runner_tests",
+      "relation": "smoke_tested_by",
+      "status": "test_added"
+    },
+    {
+      "from": "feature_only_chunk_reader",
+      "to": "ablation_runner",
+      "relation": "supplies_feature_only_chunks_without_source_metadata",
+      "status": "implemented"
+    },
+    {
+      "from": "feature_only_chunk_reader",
+      "to": "ablation_pilot_chunk_tests",
+      "relation": "tested_by",
+      "status": "test_added"
     }
   ],
   "symbols": [
@@ -1851,6 +2005,142 @@
       "stage": 4.4,
       "status": "implemented_execution_pending",
       "tests": []
+    },
+    {
+      "qualified_name": "preprocessing.reduction.select_representatives_scored",
+      "path": "preprocessing/reduction.py",
+      "inputs": [
+        "x,b,c",
+        "local weighted-degree structural_score",
+        "C/Q/D toggles and weights",
+        "ratio, seed, block"
+      ],
+      "outputs": [
+        "priority representative indices",
+        "raw-row assignment",
+        "similarity and coverage",
+        "rarity-proxy metrics"
+      ],
+      "calls": [
+        "preprocessing.reduction.embedding",
+        "preprocessing.reduction.assign"
+      ],
+      "dependencies": [
+        "numpy"
+      ],
+      "stage": 8.1,
+      "tests": [
+        "tests/test_reduction.py"
+      ],
+      "status": "implemented_synthetic_tests_added_real_run_pending"
+    },
+    {
+      "qualified_name": "graph.direct_scrac.direct_scrac",
+      "path": "graph/direct_scrac.py",
+      "inputs": [
+        "node features",
+        "represented raw-row mass",
+        "optional priority_indices",
+        "capacity and enforce_capacity"
+      ],
+      "outputs": [
+        "Complete-Link group assignment",
+        "group size and mass statistics",
+        "capacity violation diagnostics"
+      ],
+      "calls": [
+        "graph.sc_fagc.mixed_similarity",
+        "graph.sc_fagc.size_penalty"
+      ],
+      "dependencies": [
+        "numpy"
+      ],
+      "stage": 8.1,
+      "tests": [
+        "tests/test_direct_scrac.py"
+      ],
+      "status": "implemented_synthetic_test_added"
+    },
+    {
+      "qualified_name": "evaluation.ablation.quotient_graph",
+      "path": "evaluation/ablation.py",
+      "inputs": [
+        "symmetric sparse adjacency",
+        "SCRAC assignment"
+      ],
+      "outputs": [
+        "weighted quotient CSR with internal edge weight on diagonal"
+      ],
+      "calls": [],
+      "dependencies": [
+        "numpy",
+        "scipy"
+      ],
+      "stage": 8.1,
+      "tests": [
+        "tests/test_ablation.py"
+      ],
+      "status": "implemented_synthetic_tests_added"
+    },
+    {
+      "qualified_name": "evaluation.ablation.evaluate_graph_ablations",
+      "path": "evaluation/ablation.py",
+      "inputs": [
+        "original adjacency",
+        "SCRAC assignment",
+        "x,b,c descriptors"
+      ],
+      "outputs": [
+        "weighted quotient metrics",
+        "no-diagonal metrics",
+        "medoid-induced subgraph metrics"
+      ],
+      "calls": [
+        "evaluation.ablation.quotient_graph",
+        "evaluation.ablation.medoid_induced_subgraph"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy"
+      ],
+      "stage": 8.1,
+      "tests": [
+        "tests/test_ablation.py"
+      ],
+      "status": "implemented_synthetic_tests_added"
+    },
+    {
+      "qualified_name": "scripts.run_ablation_study.run_ablation",
+      "path": "scripts/run_ablation_study.py",
+      "inputs": [
+        "raw Parquet root and day",
+        "frozen transform",
+        "sample/full-day controls",
+        "ablation parameters"
+      ],
+      "outputs": [
+        "ablation_report.json",
+        "ablation_summary.csv"
+      ],
+      "calls": [
+        "graph.pilot.chunks",
+        "graph.sparse.build_indexed_graph",
+        "preprocessing.reduction.select_representatives_scored",
+        "graph.direct_scrac.direct_scrac",
+        "evaluation.ablation.evaluate_graph_ablations"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "pyarrow"
+      ],
+      "stage": 8.1,
+      "tests": [
+        "tests/test_reduction.py",
+        "tests/test_direct_scrac.py",
+        "tests/test_ablation.py"
+      ],
+      "status": "implemented_real_data_execution_pending"
     }
   ],
   "symbol_fields": [
@@ -1883,7 +2173,13 @@
     "Stage 4.1 correction: max-nearest-similarity farthest-first, redundant anchor stop, self-owned anchor rows, uniform tied weights, sparse B, log-domain weighted OT with weighted entropy and feasibility gate, group-count penalty and group opening score 0.75. Default intermediate clusters capped at 32. Real-data and regression tests pending; hybrid centrality selection and independent complete-link audit pending.",
     "Stage 4.2 node-level SCRAC pilot reviewed (2026-11-25): 5000 representative nodes, 50000 mapped raw rows from 2026-06-21 (17735 attacks, 32265 normal by post-hoc audit). SC-FAGC ran once and converged in 216 iterations; six SCRAC runs completed in 898.614 seconds total. Groups: 388-390; singletons 13-14; max member size 174-200; zero capacity violations. All 5000 nodes assigned and 50000 raw rows conserved. Clustering reads mapping node indices only for mass; source labels are not read. Baseline acceptance .75/lambda .20: 388 groups, 23 mixed, macro impurity .8055%, weighted impurity 1.996%; .78/.20: 389 groups, 23 mixed, .8020% macro and 1.954% weighted; .80/.20: 389 groups, 23 mixed, .8019% macro and 1.954% weighted. Lambda .30 produced 390 groups and 24-25 mixed groups; weighted impurity 1.968-2.000%. Nonzero mixed groups are accepted, not an optimization target. .78/.20 is a modest sensitivity candidate only, not promoted to production default. .78/.20 and .80/.20 are effectively tied. Next Stage 4.3: label-blind group-internal structural diagnostics and bounded local refinement; inspect similarity distributions, feature-wise contribution, cohesion/dispersion, medoid/centrality and order sensitivity. Reconcile prior narrative inaccuracies against the uploaded audit JSON before further comparisons.",
     "Stage 4.3.1 structural evaluator added: scripts/evaluate_scrac_structure.py independently computes all within-group pairs using graph.sc_fagc.mixed_similarity, reports total and continuous/discrete similarity distributions, per-group medoid and weakest-link boundary members, strict Complete-Link compliance and capacity/coverage. Optional original adjacency.npz adds intra/inter group edge and weight fractions plus quotient graph. No labels or mapping files read; read-only. Synthetic test added but not executed; real pilot audit pending.",
-    "Stage 4.4.1 topology-constrained SCRAC implementation added; synthetic test and real 50k pilot execution pending. Compare with baseline 0.75/0.20 on identical graph/nodes/mappings. Hierarchy remains blocked pending review."
+    "Stage 4.4.1 topology-constrained SCRAC implementation added; synthetic test and real 50k pilot execution pending. Compare with baseline 0.75/0.20 on identical graph/nodes/mappings. Hierarchy remains blocked pending review.",
+    "Measure cKDTree candidate recall for weighted-degree centrality on representative raw chunks.",
+    "Validate C/Q/D weights with a sensitivity sweep; 0.35/0.25/0.40 are provisional and not paper-derived.",
+    "Run the 50k temporal pilot and inspect all seven ablation rows before any full-day run.",
+    "Replicate ablations on multiple independent days and report runtime and peak RAM.",
+    "Review whether disabling the hard K gate changes group-size tails under the retained cubic size penalty.",
+    "Decide whether a later ablation stage should propagate the chunk-level variants through the daily/monthly/yearly temporal hierarchy."
   ],
   "profile_summary": {
     "rows": 48759366,
@@ -1956,6 +2252,14 @@
     {
       "date": "2026-11-26",
       "decision": "Add full raw-Parquet batch orchestrator; only analysis days >= 2026-06-21; reuse clean-reference transform; support auto-discovery and explicit date list; monthly aggregation uses all selected days; isolate outputs in dedicated run directory."
+    },
+    {
+      "date": "2026-11-29",
+      "decision": "Added an isolated experimental ablation harness. C is log-normalized weighted-degree centrality from a local indexed mixed-similarity kNN graph; Q is low similarity to fixed random anchors; D is low maximum similarity to selected representatives. Initial weights are 0.35/0.25/0.40 and remain provisional. Single-component ablations renormalize active weights. The no-hard-capacity variant disables only the hard gate while retaining the cubic penalty reference K=200. Graph controls compare weighted quotient with diagonal, one feature medoid per group induced subgraph, and quotient with diagonal removed. Production defaults are unchanged; real-data execution and candidate-recall validation are pending."
+    },
+    {
+      "date": "2026-11-29",
+      "decision": "The ablation runner calls graph.pilot.chunks(feature_only=True, return_metadata=False). Parquet reads request only the 25 feature inputs and flow_start; label columns are not loaded and source paths/offsets are not returned to the runner. Normal/attacks partition directory names are used only to discover the two data partitions."
     }
   ],
   "direct_scrac_integration": {
@@ -2056,5 +2360,38 @@
     ],
     "output_root": "artifacts/full_pipeline_run",
     "safe_overwrite": "only dedicated output folder and only with --overwrite"
+  },
+  "ablation_study": {
+    "status": "implemented_real_data_execution_pending",
+    "default_sample": {
+      "rows": 50000,
+      "temporal_bins": 5,
+      "chunk_size": 10000,
+      "seed": 42
+    },
+    "variants": [
+      "full_model",
+      "w/o_structural_score",
+      "w/o_rarity_score",
+      "w/o_diversity_score",
+      "w/o_hard_capacity",
+      "induced_subgraph",
+      "without_diagonal"
+    ],
+    "outputs": [
+      "artifacts/ablation/ablation_report.json",
+      "artifacts/ablation/ablation_summary.csv"
+    ],
+    "labels_read": false,
+    "production_defaults_changed": false,
+    "provisional_weights": {
+      "structural": 0.35,
+      "rarity": 0.25,
+      "diversity": 0.4
+    },
+    "scope": "C/Q/D toggles apply to the first-stage raw-chunk representative reduction. The subsequent Direct SCRAC internal priority-seed selector remains fixed to the existing implementation. The runner stops after chunk-level SCRAC and graph-representation diagnostics; it does not rebuild the daily/monthly/yearly temporal hierarchy.",
+    "label_columns_requested": false,
+    "source_paths_returned_to_runner": false,
+    "source_partition_directories_used_only_for_file_discovery": true
   }
 }
