@@ -5,7 +5,7 @@ from scripts.collect_benchmark_tables import StageProfiler, git_info
 
 class FakeProcess:
     def memory_info(self):
-        return SimpleNamespace(rss=4096)
+        return SimpleNamespace(rss=4 * (1024 ** 3))
 
 
 class FakePsutil:
@@ -23,7 +23,7 @@ def test_stage_profiler_reports_time_rss_and_record_throughput():
     assert result["calls"] == 1
     assert result["records_processed"] == 20
     assert result["time_seconds"] >= 0
-    assert result["peak_rss_gb_sampled"] > 0
+    assert result["peak_rss_gb_sampled"] == 4.0
     assert result["throughput_records_per_second"] > 0
 
 
