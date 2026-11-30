@@ -99,3 +99,17 @@ def test_bridge_mapped_to_quotient_edge_is_not_counted_if_alternate_quotient_rou
     assert bridge["crossing_bridges_no_longer_bridges_in_quotient"] == 3
     assert bridge["quotient_graph_bridge_count"] == 0
     assert bridge["bridge_count_retention_rate"] == 0.0
+
+def test_multiple_source_bridges_aggregated_to_one_quotient_bridge_do_not_double_count():
+    graph = symmetric_graph([(0, 1, 2.0), (2, 3, 3.0)], 4)
+    report, _ = evaluate_topology_metrics(
+        graph, np.array([0, 1, 0, 1]), sample_pairs=20, path_sources=4, spectral_k=2
+    )
+    bridge = report["bridge_retention"]
+    assert bridge["reference_bridge_count"] == 2
+    assert bridge["source_bridges_still_bridges_in_quotient"] == 2
+    assert bridge["distinct_quotient_bridge_edges_supported_by_source_bridges"] == 1
+    assert bridge["bridge_count_retention_rate"] == 0.5
+    assert bridge["source_bridge_mapping_retention_rate"] == 1.0
+    assert bridge["bridge_weight_retention_rate"] == 1.0
+
