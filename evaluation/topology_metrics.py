@@ -426,19 +426,22 @@ def evaluate_topology_metrics(adjacency: csr_matrix, assignment: np.ndarray, *,
     total_bridge_weight = float(bridge_w.sum())
     crossing_bridge_weight = float(bridge_w[bridge_crosses_groups].sum())
     retained_bridge_weight = float(bridge_w[mapped_bridge_is_quotient_bridge].sum())
+    unique_retained_quotient_bridge_pairs = mapped_source_bridge_pairs.intersection(quotient_bridge_pairs)
     bridge_report = {
         "status": "completed" if len(bridge_w) else "no_bridges_in_reference_graph",
         "reference_bridge_count": int(len(bridge_w)),
         "source_bridges_represented_as_inter_supernode_edges": int(np.count_nonzero(bridge_crosses_groups)),
         "source_bridges_contracted_inside_supernodes": int(len(bridge_w) - np.count_nonzero(bridge_crosses_groups)),
         "source_bridges_still_bridges_in_quotient": int(np.count_nonzero(mapped_bridge_is_quotient_bridge)),
+        "distinct_quotient_bridge_edges_supported_by_source_bridges": int(len(unique_retained_quotient_bridge_pairs)),
         "crossing_bridges_no_longer_bridges_in_quotient": int(np.count_nonzero(bridge_crosses_groups & ~mapped_bridge_is_quotient_bridge)),
         "quotient_graph_bridge_count": int(len(quotient_bridge_u)),
         "quotient_bridges_without_source_bridge_mapping": int(sum(
             (min(int(u), int(v)), max(int(u), int(v))) not in mapped_source_bridge_pairs
             for u, v in zip(quotient_bridge_u, quotient_bridge_v)
         )),
-        "bridge_count_retention_rate": (float(np.mean(mapped_bridge_is_quotient_bridge)) if len(bridge_w) else None),
+        "source_bridge_mapping_retention_rate": (float(np.mean(mapped_bridge_is_quotient_bridge)) if len(bridge_w) else None),
+        "bridge_count_retention_rate": (float(len(unique_retained_quotient_bridge_pairs) / len(bridge_w)) if len(bridge_w) else None),
         "reference_bridge_weight": total_bridge_weight,
         "crossing_bridge_weight": crossing_bridge_weight,
         "retained_bridge_weight": retained_bridge_weight,
