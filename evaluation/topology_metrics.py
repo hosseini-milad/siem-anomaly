@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 from scipy.sparse import csr_matrix, diags
 from scipy.sparse.csgraph import connected_components, dijkstra
-from scipy.sparse.linalg import ArpackNoConvergence, eigsh
+from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh
 
 
 def validate_adjacency(adjacency: csr_matrix) -> csr_matrix:
@@ -273,75 +273,165 @@ def _normalized_laplacian(graph: csr_matrix) -> csr_matrix:
     return result
 
 
-def _smallest_eigenvalues(graph: csr_matrix, k: int,
-                          expected_zero_count: int) -> dict[str, Any]:
-    """Return the first k positive eigenvalues, excluding component zero modes."""
+def _smallest_positive_eigenvalues(graph: csr_matrix, component_labels: np.ndarray,
+                                  k: int, seed: int) -> dict[str, Any]:
+    """Compute the first k positive eigenvalues component-wise.
+
+    A disconnected graph has one exact zero eigenvalue per connected
+    component. ARPACK can struggle with a large, highly degenerate nullspace
+    when asked for the spectrum of the whole graph. We therefore solve each
+    connected component separately. For large components, the single known
+    null vector sqrt(degree) is rank-one deflated (its eigenvalue is shifted
+    above the normalized-Laplacian spectrum), so the smallest algebraic
+    eigenpairs returned by ARPACK are positive modes.
+    """
     n = graph.shape[0]
-    if n < 2 or k < 1:
-        return {"status": "skipped", "reason": "fewer than two nodes or spectral_k < 1",
-                "eigenvalues": [], "zero_eigenvalue_count": int(expected_zero_count)}
-    laplacian = _normalized_laplacian(graph)
-    zero_tolerance = 1e-7
-    available_positive = max(0, n - int(expected_zero_count))
-    requested_positive = min(int(k), available_positive)
-    requested_eigenpairs = min(n, int(k) + int(expected_zero_count))
-    try:
-        if n <= 512:
-            values = np.linalg.eigvalsh(laplacian.toarray())
+    labels = np.asarray(component_labels, dtype=np.int64)
+    if labels.shape != (n,):
+        raise ValueError("component_labels must contain one component ID per graph node")
+    if n < 1 or k < 1:
+        return {"status": "skipped", "reason": "empty graph or spectral_k < 1",
+                "eigenvalues": [], "zero_eigenvalue_count": 0}
+
+    component_count = int(labels.max()) + 1 if labels.size else 0
+    counts = np.bincount(labels, minlength=component_count)
+    order = np.argsort(labels, kind="stable")
+    boundaries = np.cumsum(counts[:-1])
+    components = np.split(order, boundaries)
+
+    rng = np.random.default_rng(seed)
+    positive_parts: list[np.ndarray] = []
+    dense_component_count = 0
+    deflated_component_count = 0
+    arpack_partial_components = 0
+    max_ritz_residual = 0.0
+    max_dense_zero_mode_abs = 0.0
+    residual_tolerance = 1e-6
+
+    for nodes in components:
+        component_size = int(len(nodes))
+        if component_size <= 1:
+            # An isolated vertex contributes a zero mode but no positive mode.
+            continue
+        local_graph = graph[nodes][:, nodes].tocsr()
+        laplacian = _normalized_laplacian(local_graph)
+        take = min(int(k), component_size - 1)
+
+        if component_size <= 512:
+            eigenvalues = np.linalg.eigvalsh(laplacian.toarray())
+            if eigenvalues.size:
+                max_dense_zero_mode_abs = max(
+                    max_dense_zero_mode_abs, abs(float(eigenvalues[0]))
+                )
+            # The component is connected by construction: remove exactly its
+            # first eigenvalue, rather than thresholding small positive modes.
+            local_positive = np.maximum(np.real(eigenvalues[1:1 + take]), 0.0)
+            dense_component_count += 1
         else:
-            # ARPACK requires k < n. Asking for the expected nullity plus k
-            # modes prevents disconnected-component zero modes from consuming
-            # the entire requested low-spectrum window.
-            requested_eigenpairs = min(max(1, requested_eigenpairs), n - 1)
-            values = eigsh(laplacian, k=requested_eigenpairs, which="SM",
-                           return_eigenvectors=False, tol=1e-6,
-                           maxiter=max(5000, n * 2))
-        values = np.sort(np.clip(np.real(values), 0.0, 2.0))
-        numerical_zero_count = int(np.count_nonzero(values <= zero_tolerance))
-        positive_values = values[values > zero_tolerance][:int(k)]
-        complete = len(positive_values) >= requested_positive
-        return {
-            "status": "completed" if complete else "partial",
-            "requested_positive_k": int(k),
-            "requested_eigenpairs_including_zero_modes": int(requested_eigenpairs),
-            "computed_eigenpairs": int(len(values)),
-            "computed_positive_eigenvalues": int(len(positive_values)),
-            "available_positive_eigenvalues": int(available_positive),
-            "eigenvalues": positive_values.tolist(),
-            "zero_eigenvalue_count": int(expected_zero_count),
-            "numerically_computed_zero_eigenvalue_count": numerical_zero_count,
-            "zero_eigenvalue_tolerance": float(zero_tolerance),
-        }
-    except ArpackNoConvergence as exc:
-        values = np.sort(np.real(exc.eigenvalues)) if exc.eigenvalues is not None else np.array([])
-        values = np.clip(values, 0.0, 2.0)
-        numerical_zero_count = int(np.count_nonzero(values <= zero_tolerance))
-        positive_values = values[values > zero_tolerance][:int(k)]
-        return {
-            "status": "partial_convergence",
-            "requested_positive_k": int(k),
-            "requested_eigenpairs_including_zero_modes": int(requested_eigenpairs),
-            "computed_eigenpairs": int(len(values)),
-            "computed_positive_eigenvalues": int(len(positive_values)),
-            "available_positive_eigenvalues": int(available_positive),
-            "eigenvalues": positive_values.tolist(),
-            "zero_eigenvalue_count": int(expected_zero_count),
-            "numerically_computed_zero_eigenvalue_count": numerical_zero_count,
-            "zero_eigenvalue_tolerance": float(zero_tolerance),
-            "warning": "ARPACK did not converge fully; spectral comparison is partial.",
-        }
+            degree = np.asarray(local_graph.sum(axis=1)).ravel()
+            null_vector = np.sqrt(degree)
+            null_norm = float(np.linalg.norm(null_vector))
+            if null_norm == 0.0:
+                raise ValueError("nontrivial connected component has zero degree")
+            null_vector /= null_norm
+
+            def matvec(vector):
+                vector = np.asarray(vector, dtype=np.float64)
+                return (laplacian @ vector
+                        + 3.0 * null_vector * float(np.dot(null_vector, vector)))
+
+            operator = LinearOperator(
+                shape=(component_size, component_size),
+                matvec=matvec, rmatvec=matvec, dtype=np.float64,
+            )
+            ncv = min(component_size, max(2 * take + 1, 40))
+            initial_vector = rng.standard_normal(component_size)
+            try:
+                eigenvalues, eigenvectors = eigsh(
+                    operator, k=take, which="SA", return_eigenvectors=True,
+                    tol=1e-8, maxiter=max(10000, component_size * 10),
+                    ncv=ncv, v0=initial_vector,
+                )
+                residuals = [
+                    float(np.linalg.norm(matvec(eigenvectors[:, i])
+                                         - eigenvalues[i] * eigenvectors[:, i]))
+                    for i in range(len(eigenvalues))
+                ]
+                if residuals:
+                    max_ritz_residual = max(max_ritz_residual, max(residuals))
+                if len(eigenvalues) < take or (residuals and max(residuals) > residual_tolerance):
+                    arpack_partial_components += 1
+            except ArpackNoConvergence as exc:
+                eigenvalues = (np.asarray(exc.eigenvalues, dtype=np.float64)
+                               if exc.eigenvalues is not None else np.empty(0))
+                eigenvectors = exc.eigenvectors
+                if eigenvectors is not None and len(eigenvalues):
+                    residuals = [
+                        float(np.linalg.norm(matvec(eigenvectors[:, i])
+                                             - eigenvalues[i] * eigenvectors[:, i]))
+                        for i in range(len(eigenvalues))
+                    ]
+                    if residuals:
+                        max_ritz_residual = max(max_ritz_residual, max(residuals))
+                arpack_partial_components += 1
+            local_positive = np.clip(np.real(eigenvalues), 0.0, 2.0)
+            deflated_component_count += 1
+
+        if local_positive.size:
+            positive_parts.append(np.sort(local_positive)[:int(k)])
+
+    if positive_parts:
+        all_positive = np.sort(np.concatenate(positive_parts))
+        positive_values = all_positive[:int(k)]
+    else:
+        positive_values = np.empty(0, dtype=np.float64)
+
+    available_positive = max(0, n - component_count)
+    target_positive = min(int(k), available_positive)
+    enough_modes = len(positive_values) >= target_positive
+    completed = enough_modes and arpack_partial_components == 0
+    status = "completed" if completed else (
+        "partial_convergence" if arpack_partial_components else "partial"
+    )
+    return {
+        "status": status,
+        "requested_positive_k": int(k),
+        "computed_positive_eigenvalues": int(len(positive_values)),
+        "available_positive_eigenvalues": int(available_positive),
+        "eigenvalues": positive_values.tolist(),
+        "zero_eigenvalue_count": int(component_count),
+        "zero_modes_excluded_exactly": int(component_count),
+        "componentwise_solver": {
+            "components_processed": int(component_count),
+            "small_components_dense": int(dense_component_count),
+            "large_components_rank_one_deflated": int(deflated_component_count),
+            "arpack_partial_components": int(arpack_partial_components),
+            "rank_one_deflation_shift": 3.0,
+            "max_ritz_residual": (
+                float(max_ritz_residual) if deflated_component_count else None
+            ),
+            "ritz_residual_tolerance": float(residual_tolerance),
+            "max_dense_component_zero_mode_absolute_value": float(max_dense_zero_mode_abs),
+        },
+        "zero_mode_handling": (
+            "One known null mode is excluded per connected component. Small components "
+            "are solved densely and their first eigenvalue is dropped by index; large "
+            "components use rank-one deflation of sqrt(degree), without thresholding "
+            "small positive eigenvalues."
+        ),
+    }
 
 
 def _spectral_distortion(source_graph: csr_matrix, quotient: csr_matrix,
-                         spectral_k: int, epsilon: float) -> dict[str, Any]:
-    source_zero_modes = connected_components(
-        _without_diagonal(source_graph), directed=False, return_labels=False
+                         source_component_labels: np.ndarray,
+                         quotient_component_labels: np.ndarray,
+                         spectral_k: int, epsilon: float, seed: int) -> dict[str, Any]:
+    source = _smallest_positive_eigenvalues(
+        source_graph, source_component_labels, spectral_k, seed
     )
-    quotient_zero_modes = connected_components(
-        _without_diagonal(quotient), directed=False, return_labels=False
+    compressed = _smallest_positive_eigenvalues(
+        quotient, quotient_component_labels, spectral_k, seed + 1
     )
-    source = _smallest_eigenvalues(source_graph, spectral_k, source_zero_modes)
-    compressed = _smallest_eigenvalues(quotient, spectral_k, quotient_zero_modes)
     a = np.asarray(source.get("eigenvalues", []), dtype=np.float64)
     b = np.asarray(compressed.get("eigenvalues", []), dtype=np.float64)
     count = min(len(a), len(b), int(spectral_k))
@@ -349,8 +439,8 @@ def _spectral_distortion(source_graph: csr_matrix, quotient: csr_matrix,
         comparison = {
             "status": "not_comparable",
             "compared_eigenvalues": 0,
-            "zero_modes_reference": int(source_zero_modes),
-            "zero_modes_quotient": int(quotient_zero_modes),
+            "zero_modes_reference": int(source["zero_eigenvalue_count"]),
+            "zero_modes_quotient": int(compressed["zero_eigenvalue_count"]),
             "reason": "no common positive eigenvalues were available",
         }
     else:
@@ -365,12 +455,11 @@ def _spectral_distortion(source_graph: csr_matrix, quotient: csr_matrix,
             "max_absolute_error": float(np.max(absolute)),
             "mean_relative_error_compared_nonzero_modes": float(np.mean(relative)),
             "max_relative_error_compared_nonzero_modes": float(np.max(relative)),
-            # Retained for compatibility; all compared modes are now positive modes.
             "mean_relative_error_all_modes": float(np.mean(relative)),
             "max_relative_error_all_modes": float(np.max(relative)),
             "mean_relative_error_nonzero_reference_modes": float(np.mean(relative)),
-            "zero_modes_reference": int(source_zero_modes),
-            "zero_modes_quotient": int(quotient_zero_modes),
+            "zero_modes_reference": int(source["zero_eigenvalue_count"]),
+            "zero_modes_quotient": int(compressed["zero_eigenvalue_count"]),
             "relative_error_denominator_epsilon": float(epsilon),
             "reference_eigenvalues": a.tolist(),
             "quotient_eigenvalues": b.tolist(),
@@ -380,9 +469,10 @@ def _spectral_distortion(source_graph: csr_matrix, quotient: csr_matrix,
         "quotient_normalized_laplacian": compressed,
         "comparison": comparison,
         "interpretation": (
-            "The first common k positive eigenvalues are compared after excluding "
-            "the exact component-induced zero modes of each graph. The zero-mode "
-            "multiplicities are reported separately. This is a diagnostic between "
+            "The first common k positive eigenvalues are computed component-wise after "
+            "excluding exactly one null mode per connected component. Large components "
+            "use rank-one deflation to avoid ARPACK's difficulty with a highly degenerate "
+            "global zero eigenspace. The comparison remains diagnostic between "
             "different-size operators, not an isospectrality guarantee."
         ),
     }
@@ -508,7 +598,8 @@ def evaluate_topology_metrics(adjacency: csr_matrix, assignment: np.ndarray, *,
         sample_pairs=sample_pairs, path_sources=path_sources, seed=seed,
     )
     spectral_report = _spectral_distortion(
-        source_topology, quotient_topology, spectral_k, relative_epsilon,
+        source_topology, quotient_topology, source_cc, quotient_cc,
+        spectral_k, relative_epsilon, seed,
     )
 
     total_weight = float(graph.sum() / 2.0)
