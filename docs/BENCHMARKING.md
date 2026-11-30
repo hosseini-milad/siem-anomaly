@@ -13,7 +13,7 @@ python -m pip install -r requirements-dev.txt
 ## 1. Capture the execution environment
 
 ```bash
-python -m scripts.collect_benchmark_tables env \
+python test/collect/collect_benchmark_tables.py env \
   --repo-root . \
   --data-path dataset/parquet \
   --output artifacts/benchmark/environment.json
@@ -26,7 +26,7 @@ The JSON report records CPU model and core/thread counts, OS and version, instal
 Use a fresh output directory for each run because the underlying ablation runner does not overwrite existing output directories:
 
 ```bash
-python -m scripts.collect_benchmark_tables profile-ablation \
+python test/collect/collect_benchmark_tables.py profile-ablation \
   --root dataset/parquet \
   --day 2026-06-21 \
   --transform artifacts/preprocessing/transform.npz \
