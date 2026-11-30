@@ -66,7 +66,7 @@ def evaluate_chunk_stage(structural_day: Path, output: Path, *,
     if not chunk_reports:
         raise ValueError(f"no chunks found in {structural_day}")
     bridge_count = sum(x["bridge_retention"]["reference_bridge_count"] for x in chunk_reports)
-    retained_bridge_count = sum(x["bridge_retention"]["source_bridges_still_bridges_in_quotient"] for x in chunk_reports)
+    retained_bridge_count = sum(x["bridge_retention"]["distinct_quotient_bridge_edges_supported_by_source_bridges"] for x in chunk_reports)
     bridge_weight = sum(x["bridge_retention"]["reference_bridge_weight"] for x in chunk_reports)
     retained_bridge_weight = sum(x["bridge_retention"]["retained_bridge_weight"] for x in chunk_reports)
     report = {
