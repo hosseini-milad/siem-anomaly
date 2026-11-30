@@ -137,3 +137,65 @@ def test_spectral_comparison_excludes_component_zero_modes_before_alignment():
     assert np.isclose(comparison["quotient_eigenvalues"][0], 1.0)
     assert np.isclose(comparison["mean_absolute_error"], 0.2)
 
+def test_componentwise_spectrum_recovers_positive_modes_with_many_disconnected_components():
+    # One 600-node cycle forces the ARPACK/deflation path; twenty separate
+    # two-node components create a 21-dimensional global zero eigenspace.
+    n_cycle = 600
+    rows = np.concatenate([np.arange(n_cycle), np.arange(n_cycle)])
+    cols = np.concatenate([(np.arange(n_cycle) + 1) % n_cycle,
+                           (np.arange(n_cycle) - 1) % n_cycle])
+    values = np.ones(2 * n_cycle, dtype=float)
+    graph = csr_matrix((values, (rows, cols)), shape=(640, 640))
+    extra_edges = symmetric_graph(
+        [(600 + 2 * i, 601 + 2 * i, 1.0) for i in range(20)], 640
+    )
+    graph = graph + extra_edges
+    assignment = np.arange(640, dtype=np.int64)
+
+    report, _ = evaluate_topology_metrics(
+        graph, assignment, sample_pairs=100, path_sources=10, spectral_k=5
+    )
+    spectral = report["spectral_distortion"]
+    comparison = spectral["comparison"]
+    source = spectral["reference_normalized_laplacian"]
+
+    expected = np.asarray([
+        1.0 - np.cos(2.0 * np.pi / n_cycle),
+        1.0 - np.cos(2.0 * np.pi / n_cycle),
+        1.0 - np.cos(4.0 * np.pi / n_cycle),
+        1.0 - np.cos(4.0 * np.pi / n_cycle),
+        1.0 - np.cos(6.0 * np.pi / n_cycle),
+    ])
+    assert comparison["status"] == "completed"
+    assert comparison["zero_modes_reference"] == 21
+    assert comparison["zero_modes_quotient"] == 21
+    assert source["componentwise_solver"]["large_components_rank_one_deflated"] == 1
+    assert source["componentwise_solver"]["small_components_dense"] == 20
+    assert source["componentwise_solver"]["arpack_partial_components"] == 0
+    assert np.allclose(comparison["reference_eigenvalues"], expected, rtol=1e-5, atol=1e-10)
+    assert np.allclose(comparison["quotient_eigenvalues"], expected, rtol=1e-5, atol=1e-10)
+
+
+def test_componentwise_spectrum_does_not_discard_valid_tiny_positive_eigenvalues():
+    # Two dense triangles connected by a very weak edge have one legitimate
+    # positive eigenvalue far below the former 1e-7 zero-mode threshold.
+    graph = symmetric_graph([
+        (0, 1, 1.0), (1, 2, 1.0), (2, 0, 1.0),
+        (3, 4, 1.0), (4, 5, 1.0), (5, 3, 1.0),
+        (2, 3, 1e-10),
+    ], 6)
+    report, _ = evaluate_topology_metrics(
+        graph, np.arange(6, dtype=np.int64),
+        sample_pairs=20, path_sources=5, spectral_k=3,
+    )
+    values = np.asarray(
+        report["spectral_distortion"]["comparison"]["reference_eigenvalues"]
+    )
+    assert values[0] > 0.0
+    assert values[0] < 1e-7
+    assert np.isclose(
+        values[0],
+        report["spectral_distortion"]["comparison"]["quotient_eigenvalues"][0],
+        rtol=1e-8,
+    )
+
