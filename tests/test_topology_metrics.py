@@ -1,0 +1,101 @@
+import numpy as np
+from scipy.sparse import csr_matrix
+
+from evaluation.topology_metrics import (
+    _find_bridges,
+    evaluate_topology_metrics,
+    quotient_graph,
+)
+
+
+def symmetric_graph(edges, n):
+    rows, cols, values = [], [], []
+    for u, v, w in edges:
+        rows.extend((u, v))
+        cols.extend((v, u))
+        values.extend((w, w))
+    return csr_matrix((values, (rows, cols)), shape=(n, n), dtype=float)
+
+
+def test_component_agreement_and_reachability_are_exact_and_detect_false_merges():
+    graph = symmetric_graph([(0, 1, 1.0), (2, 3, 1.0)], 4)
+    # Merge node 0 and node 2, which belong to separate source components.
+    report, quotient = evaluate_topology_metrics(
+        graph, np.array([0, 1, 0, 2]), sample_pairs=100, path_sources=4, spectral_k=3
+    )
+    cc = report["connected_component_agreement"]
+    reach = report["reachability_preservation"]
+    assert cc["reference_connected_components"] == 2
+    assert cc["quotient_connected_components"] == 1
+    assert cc["supernodes_spanning_multiple_reference_components"] == 1
+    assert cc["pairwise_partition_agreement"]["false_positive_artificially_connected_pairs"] == 4
+    assert np.isclose(cc["pairwise_partition_agreement"]["pairwise_precision"], 1 / 3)
+    assert reach["reachable_pair_preservation_rate"] == 1.0
+    assert reach["artificially_reachable_pairs"] == 4
+    assert quotient.shape == (3, 3)
+
+
+def test_bridge_retention_reports_count_and_weight_after_contraction():
+    graph = symmetric_graph([(0, 1, 2.0), (1, 2, 1.0), (2, 3, 3.0)], 4)
+    report, quotient = evaluate_topology_metrics(
+        graph, np.array([0, 0, 1, 2]), sample_pairs=100, path_sources=4, spectral_k=3
+    )
+    bridge = report["bridge_retention"]
+    assert bridge["reference_bridge_count"] == 3
+    assert bridge["source_bridges_represented_as_inter_supernode_edges"] == 2
+    assert bridge["source_bridges_contracted_inside_supernodes"] == 1
+    assert bridge["source_bridges_still_bridges_in_quotient"] == 2
+    assert bridge["quotient_bridges_without_source_bridge_mapping"] == 0
+    assert np.isclose(bridge["bridge_count_retention_rate"], 2 / 3)
+    assert np.isclose(bridge["bridge_weight_retention_rate"], 4 / 6)
+    assert np.isclose(bridge["inter_community_boundary_weight"]["retention_ratio"], 1.0)
+    assert report["path_stretch"]["status"] == "completed"
+    assert report["spectral_distortion"]["comparison"]["compared_eigenvalues"] > 0
+    assert quotient[0, 0] == 4.0  # twice the internal undirected edge weight
+
+
+def test_tarjan_bridge_finder_handles_cycles_tails_and_disconnected_nodes():
+    graph = symmetric_graph(
+        [(0, 1, 1.0), (1, 2, 1.0), (2, 0, 1.0), (2, 3, 4.0), (4, 5, 2.0)], 7
+    )
+    u, v, w = _find_bridges(graph)
+    found = {tuple(sorted((int(a), int(b)))): float(weight) for a, b, weight in zip(u, v, w)}
+    assert found == {(2, 3): 4.0, (4, 5): 2.0}
+
+
+def test_no_bridge_graph_reports_not_applicable_not_zero_retention():
+    graph = symmetric_graph([(0, 1, 1.0), (1, 2, 1.0), (2, 0, 1.0)], 3)
+    report, _ = evaluate_topology_metrics(
+        graph, np.array([0, 1, 2]), sample_pairs=20, path_sources=3, spectral_k=2
+    )
+    assert report["bridge_retention"]["status"] == "no_bridges_in_reference_graph"
+    assert report["bridge_retention"]["bridge_weight_retention_rate"] is None
+
+
+def test_quotient_preserves_accounting_self_loops_and_accepts_existing_loops():
+    graph = csr_matrix(np.array([[2.0, 1.0], [1.0, 0.0]]))
+    labels = np.array([0, 1])
+    quotient = quotient_graph(graph, labels)
+    assert quotient[0, 0] == 2.0
+    assert quotient[0, 1] == 1.0
+    report, _ = evaluate_topology_metrics(
+        graph, labels, sample_pairs=10, path_sources=2, spectral_k=2
+    )
+    assert report["source_accounting_self_loop_weight"] == 1.0
+    assert report["connected_component_agreement"]["reference_connected_components"] == 1
+
+
+def test_bridge_mapped_to_quotient_edge_is_not_counted_if_alternate_quotient_route_appears():
+    graph = symmetric_graph([(0, 1, 5.0), (2, 3, 2.0), (3, 4, 3.0)], 5)
+    # Contract endpoints across two disconnected source components so the
+    # three source bridges form a triangle in the quotient.
+    report, _ = evaluate_topology_metrics(
+        graph, np.array([0, 1, 0, 2, 1]), sample_pairs=50, path_sources=5, spectral_k=3
+    )
+    bridge = report["bridge_retention"]
+    assert bridge["reference_bridge_count"] == 3
+    assert bridge["source_bridges_represented_as_inter_supernode_edges"] == 3
+    assert bridge["source_bridges_still_bridges_in_quotient"] == 0
+    assert bridge["crossing_bridges_no_longer_bridges_in_quotient"] == 3
+    assert bridge["quotient_graph_bridge_count"] == 0
+    assert bridge["bridge_count_retention_rate"] == 0.0
