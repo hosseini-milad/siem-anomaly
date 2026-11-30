@@ -6,6 +6,7 @@ on:
     branches:
       - experiment/ablation-study-20261129
       - feature/topology-preservation-metrics
+      - fix/spectral-nonzero-eigenvalue-comparison
   pull_request:
     branches:
       - feature/temporal-component-hierarchy

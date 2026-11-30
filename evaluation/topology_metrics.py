@@ -273,72 +273,119 @@ def _normalized_laplacian(graph: csr_matrix) -> csr_matrix:
     return result
 
 
-def _smallest_eigenvalues(graph: csr_matrix, k: int) -> dict[str, Any]:
+def _smallest_eigenvalues(graph: csr_matrix, k: int,
+                          expected_zero_count: int) -> dict[str, Any]:
+    """Return the first k positive eigenvalues, excluding component zero modes."""
     n = graph.shape[0]
     if n < 2 or k < 1:
         return {"status": "skipped", "reason": "fewer than two nodes or spectral_k < 1",
-                "eigenvalues": []}
+                "eigenvalues": [], "zero_eigenvalue_count": int(expected_zero_count)}
     laplacian = _normalized_laplacian(graph)
-    requested = min(int(k), n)
+    zero_tolerance = 1e-7
+    available_positive = max(0, n - int(expected_zero_count))
+    requested_positive = min(int(k), available_positive)
+    requested_eigenpairs = min(n, int(k) + int(expected_zero_count))
     try:
         if n <= 512:
-            values = np.linalg.eigvalsh(laplacian.toarray())[:requested]
+            values = np.linalg.eigvalsh(laplacian.toarray())
         else:
-            requested = min(requested, n - 1)
-            values = eigsh(laplacian, k=requested, which="SM", return_eigenvectors=False,
-                           tol=1e-6, maxiter=max(5000, n * 2))
-            values = np.sort(np.real(values))
-        values = np.clip(np.real(values), 0.0, 2.0)
-        return {"status": "completed", "requested_k": int(k),
-                "computed_k": int(len(values)), "eigenvalues": values.tolist(),
-                "zero_eigenvalue_count": int(np.count_nonzero(values < 1e-7))}
+            # ARPACK requires k < n. Asking for the expected nullity plus k
+            # modes prevents disconnected-component zero modes from consuming
+            # the entire requested low-spectrum window.
+            requested_eigenpairs = min(max(1, requested_eigenpairs), n - 1)
+            values = eigsh(laplacian, k=requested_eigenpairs, which="SM",
+                           return_eigenvectors=False, tol=1e-6,
+                           maxiter=max(5000, n * 2))
+        values = np.sort(np.clip(np.real(values), 0.0, 2.0))
+        numerical_zero_count = int(np.count_nonzero(values <= zero_tolerance))
+        positive_values = values[values > zero_tolerance][:int(k)]
+        complete = len(positive_values) >= requested_positive
+        return {
+            "status": "completed" if complete else "partial",
+            "requested_positive_k": int(k),
+            "requested_eigenpairs_including_zero_modes": int(requested_eigenpairs),
+            "computed_eigenpairs": int(len(values)),
+            "computed_positive_eigenvalues": int(len(positive_values)),
+            "available_positive_eigenvalues": int(available_positive),
+            "eigenvalues": positive_values.tolist(),
+            "zero_eigenvalue_count": int(expected_zero_count),
+            "numerically_computed_zero_eigenvalue_count": numerical_zero_count,
+            "zero_eigenvalue_tolerance": float(zero_tolerance),
+        }
     except ArpackNoConvergence as exc:
         values = np.sort(np.real(exc.eigenvalues)) if exc.eigenvalues is not None else np.array([])
         values = np.clip(values, 0.0, 2.0)
-        return {"status": "partial_convergence", "requested_k": int(k),
-                "computed_k": int(len(values)), "eigenvalues": values.tolist(),
-                "zero_eigenvalue_count": int(np.count_nonzero(values < 1e-7)),
-                "warning": "ARPACK did not converge fully; spectral comparison is partial."}
+        numerical_zero_count = int(np.count_nonzero(values <= zero_tolerance))
+        positive_values = values[values > zero_tolerance][:int(k)]
+        return {
+            "status": "partial_convergence",
+            "requested_positive_k": int(k),
+            "requested_eigenpairs_including_zero_modes": int(requested_eigenpairs),
+            "computed_eigenpairs": int(len(values)),
+            "computed_positive_eigenvalues": int(len(positive_values)),
+            "available_positive_eigenvalues": int(available_positive),
+            "eigenvalues": positive_values.tolist(),
+            "zero_eigenvalue_count": int(expected_zero_count),
+            "numerically_computed_zero_eigenvalue_count": numerical_zero_count,
+            "zero_eigenvalue_tolerance": float(zero_tolerance),
+            "warning": "ARPACK did not converge fully; spectral comparison is partial.",
+        }
 
 
 def _spectral_distortion(source_graph: csr_matrix, quotient: csr_matrix,
                          spectral_k: int, epsilon: float) -> dict[str, Any]:
-    source = _smallest_eigenvalues(source_graph, spectral_k)
-    compressed = _smallest_eigenvalues(quotient, spectral_k)
+    source_zero_modes = connected_components(
+        _without_diagonal(source_graph), directed=False, return_labels=False
+    )
+    quotient_zero_modes = connected_components(
+        _without_diagonal(quotient), directed=False, return_labels=False
+    )
+    source = _smallest_eigenvalues(source_graph, spectral_k, source_zero_modes)
+    compressed = _smallest_eigenvalues(quotient, spectral_k, quotient_zero_modes)
     a = np.asarray(source.get("eigenvalues", []), dtype=np.float64)
     b = np.asarray(compressed.get("eigenvalues", []), dtype=np.float64)
-    count = min(len(a), len(b))
+    count = min(len(a), len(b), int(spectral_k))
     if count == 0:
-        comparison = {"status": "not_comparable", "compared_eigenvalues": 0}
+        comparison = {
+            "status": "not_comparable",
+            "compared_eigenvalues": 0,
+            "zero_modes_reference": int(source_zero_modes),
+            "zero_modes_quotient": int(quotient_zero_modes),
+            "reason": "no common positive eigenvalues were available",
+        }
     else:
         a, b = a[:count], b[:count]
         absolute = np.abs(a - b)
         relative = absolute / np.maximum(np.abs(a), epsilon)
-        nonzero = np.abs(a) > epsilon
         comparison = {
             "status": "completed" if source["status"] == compressed["status"] == "completed" else "partial",
             "compared_eigenvalues": int(count),
+            "compared_nonzero_eigenvalues": int(count),
             "mean_absolute_error": float(np.mean(absolute)),
             "max_absolute_error": float(np.max(absolute)),
+            "mean_relative_error_compared_nonzero_modes": float(np.mean(relative)),
+            "max_relative_error_compared_nonzero_modes": float(np.max(relative)),
+            # Retained for compatibility; all compared modes are now positive modes.
             "mean_relative_error_all_modes": float(np.mean(relative)),
             "max_relative_error_all_modes": float(np.max(relative)),
-            "mean_relative_error_nonzero_reference_modes": (
-                float(np.mean(relative[nonzero])) if np.any(nonzero) else None
-            ),
-            "zero_modes_reference": int(np.count_nonzero(a < 1e-7)),
-            "zero_modes_quotient": int(np.count_nonzero(b < 1e-7)),
+            "mean_relative_error_nonzero_reference_modes": float(np.mean(relative)),
+            "zero_modes_reference": int(source_zero_modes),
+            "zero_modes_quotient": int(quotient_zero_modes),
             "relative_error_denominator_epsilon": float(epsilon),
             "reference_eigenvalues": a.tolist(),
             "quotient_eigenvalues": b.tolist(),
         }
-    return {"reference_normalized_laplacian": source,
-            "quotient_normalized_laplacian": compressed,
-            "comparison": comparison,
-            "interpretation": (
-                "The first common k eigenvalues of two different-size normalized "
-                "Laplacians are compared as a diagnostic; this is not an isospectrality guarantee."
-            )}
-
+    return {
+        "reference_normalized_laplacian": source,
+        "quotient_normalized_laplacian": compressed,
+        "comparison": comparison,
+        "interpretation": (
+            "The first common k positive eigenvalues are compared after excluding "
+            "the exact component-induced zero modes of each graph. The zero-mode "
+            "multiplicities are reported separately. This is a diagnostic between "
+            "different-size operators, not an isospectrality guarantee."
+        ),
+    }
 
 def evaluate_topology_metrics(adjacency: csr_matrix, assignment: np.ndarray, *,
                               sample_pairs: int = 5000, path_sources: int = 64,

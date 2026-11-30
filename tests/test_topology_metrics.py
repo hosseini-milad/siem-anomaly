@@ -113,3 +113,27 @@ def test_multiple_source_bridges_aggregated_to_one_quotient_bridge_do_not_double
     assert bridge["source_bridge_mapping_retention_rate"] == 1.0
     assert bridge["bridge_weight_retention_rate"] == 1.0
 
+def test_spectral_comparison_excludes_component_zero_modes_before_alignment():
+    edges = [(2 * i, 2 * i + 1, 1.0) for i in range(30)]
+    graph = symmetric_graph(edges, 60)
+    assignment = np.arange(60, dtype=np.int64)
+    assignment[2] = 0  # Merge one endpoint from two otherwise separate components.
+
+    report, _ = evaluate_topology_metrics(
+        graph, assignment, sample_pairs=100, path_sources=10, spectral_k=5
+    )
+    spectral = report["spectral_distortion"]
+    comparison = spectral["comparison"]
+
+    assert comparison["status"] == "completed"
+    assert comparison["zero_modes_reference"] == 30
+    assert comparison["zero_modes_quotient"] == 29
+    assert comparison["compared_nonzero_eigenvalues"] == 5
+    assert np.all(np.asarray(comparison["reference_eigenvalues"]) > 1e-7)
+    assert np.all(np.asarray(comparison["quotient_eigenvalues"]) > 1e-7)
+    # The merged three-node path introduces a first positive eigenvalue of 1;
+    # the source graph's first positive eigenvalues are all 2.
+    assert np.isclose(comparison["reference_eigenvalues"][0], 2.0)
+    assert np.isclose(comparison["quotient_eigenvalues"][0], 1.0)
+    assert np.isclose(comparison["mean_absolute_error"], 0.2)
+
