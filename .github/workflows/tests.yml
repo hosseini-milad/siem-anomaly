@@ -1,4 +1,5 @@
 name: tests
+# The cumulative experiment branch runs the focused ablation and benchmark collector suite.
 
 on:
   push:
