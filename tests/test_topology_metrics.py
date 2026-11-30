@@ -137,3 +137,48 @@ def test_spectral_comparison_excludes_component_zero_modes_before_alignment():
     assert np.isclose(comparison["quotient_eigenvalues"][0], 1.0)
     assert np.isclose(comparison["mean_absolute_error"], 0.2)
 
+def test_componentwise_spectral_solver_handles_many_disconnected_components_above_arpack_threshold():
+    # 300 disconnected two-node components plus one 600-node path. This forces
+    # a sparse eigensolve for a single connected block while the full graph has
+    # 301 zero modes.
+    edges = [(2 * i, 2 * i + 1, 1.0) for i in range(300)]
+    offset = 600
+    edges.extend((offset + i, offset + i + 1, 1.0) for i in range(599))
+    graph = symmetric_graph(edges, 1200)
+    report, _ = evaluate_topology_metrics(
+        graph, np.arange(1200, dtype=np.int64),
+        sample_pairs=100, path_sources=10, spectral_k=5
+    )
+    spectral = report["spectral_distortion"]
+    comparison = spectral["comparison"]
+    source = spectral["reference_normalized_laplacian"]
+    quotient = spectral["quotient_normalized_laplacian"]
+
+    assert comparison["status"] == "completed"
+    assert comparison["zero_modes_reference"] == 301
+    assert comparison["zero_modes_quotient"] == 301
+    assert source["zero_modes_excluded_by_component_decomposition"] == 301
+    assert source["dense_component_eigenproblems"] == 300
+    assert source["sparse_component_eigenproblems"] == 1
+    assert source["computed_positive_eigenvalues"] == 5
+    assert quotient["computed_positive_eigenvalues"] == 5
+    assert np.all(np.asarray(comparison["reference_eigenvalues"]) > 0)
+    assert np.isclose(comparison["mean_absolute_error"], 0.0, atol=1e-10)
+
+
+def test_componentwise_spectral_solver_retains_weak_positive_modes_below_old_zero_tolerance():
+    # A tiny but positive inter-cluster affinity creates a legitimate positive
+    # eigenvalue below 1e-7. Positional removal of the one component null mode
+    # must retain it rather than treating it as numerical zero.
+    graph = symmetric_graph(
+        [(0, 1, 1.0), (1, 2, 1e-12), (2, 3, 1.0)], 4
+    )
+    report, _ = evaluate_topology_metrics(
+        graph, np.arange(4, dtype=np.int64),
+        sample_pairs=10, path_sources=4, spectral_k=2
+    )
+    comparison = report["spectral_distortion"]["comparison"]
+    assert comparison["status"] == "completed"
+    assert 0 < comparison["reference_eigenvalues"][0] < 1e-7
+    assert np.isclose(comparison["mean_absolute_error"], 0.0, atol=1e-10)
+
