@@ -313,3 +313,32 @@ flowchart TD
 ```
 
 `scripts.analyze_uncovered_rows.run` is read-only with respect to the production pipeline. It treats BRR residual entries as raw rows, not graph vertices; reuses the frozen transform; verifies row alignment against `evaluation.json`, `row_scores.npz` and `uncovered_rows.npz`; and clusters the residual rows using the exact mixed-similarity function with a strict Complete-Link threshold. The source partition is inspected only after clustering. No residual cluster is inserted into the structural or temporal hierarchy. Tests: `tests/test_uncovered_rows.py`; synthetic unit tests added, real-data execution pending.
+
+
+## Stage 8.3 — Residual rare-behavior reporting (compression scope)
+
+This study's scope is record compression, traceable hierarchical behavioral-graph construction, and reporting of residual underrepresented behavior. It does **not** train or evaluate a downstream attack/anomaly detector and makes no PR-AUC/F1 or detection-utility claim.
+
+The residual layer is an auxiliary representation-coverage report, not a new production graph level. For record (i), let (r_i) be its structural assignment and (R) the current representative set. Define
+`s_i^* = max(s(i,r_i), max_{r in R} s(i,r))`.
+A record is BRR-uncovered when `s_i^* <= tau`, with `tau=0.85` in the reported run. This definition measures lack of coverage by the current representatives; it does not establish an attack, anomaly, noise, or novel behavior. It is distinct from the separate low-structural-mass rarity proxy in `refinement.rare_behavior.audit`.
+
+### Reviewed evidence
+
+- Aggregate manuscript result: 45 uncovered rows reported for a dataset of 45,581,516 raw rows. The count-based residual fraction is approximately 0.0000987%; this count must not be conflated with the separately defined weighted coverage or direct assignment coverage metrics.
+- Standalone 2026-06-21 audit: 307,988 raw rows, 477 representatives, 5 uncovered rows (0.00162344%). Exact mixed-similarity Complete-Link at strict `>0.85` produced four residual clusters of sizes `[1,1,2,1]`: three singletons and one two-row cluster.
+- The two-row residual cluster has pairwise similarity `0.8522420218`; its members' BRR scores against the current representative set are `0.8418717736` and `0.8497680364`. All five rows were Normal in post-hoc partition counts. Partition metadata did not enter feature extraction, similarity computation, or clustering.
+- The day-21 count is a daily breakdown and must not be added to the aggregate 45. A separate 2026-06-23 report was not supplied; no day-specific count or cluster structure is asserted for that date.
+
+The residual records remain outside the primary structural mapping, daily quotient, and monthly hierarchy. This is a reporting layer for compression coverage, not data exploitation or downstream security classification. Raw rows, source paths and pairwise CSVs remain local; only aggregate metrics are recorded here.
+
+```mermaid
+flowchart TD
+  A[Primary representative set and BRR] --> B{Best representative similarity > 0.85?}
+  B -->|Yes| C[Covered behavioral mapping]
+  B -->|No| D[Residual records retained separately]
+  D --> E[Exact mixed similarity among residuals]
+  E --> F[Strict Complete-Link residual clusters]
+  F --> G[Report cluster sizes, cohesion and post-hoc partition counts]
+  G -. no feedback .-> H[Primary hierarchical compression graph]
+```

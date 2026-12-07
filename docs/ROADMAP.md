@@ -196,3 +196,10 @@ Run locally:
 `python -m scripts.analyze_uncovered_rows --root dataset/parquet --day 2026-06-21 --evaluation artifacts/full_pipeline_run/evaluation/2026-06-21 --refinement artifacts/full_pipeline_run/behavioral_refinement/2026-06-21 --transform artifacts/preprocessing/transform.npz --output artifacts/uncovered_audit/2026-06-21`
 
 Outputs are local only: `report.json`, `uncovered_rows.csv`, `residual_clusters.csv`, and `pairwise_similarity.csv`. The real-data run and review of its cluster structure remain pending.
+
+
+## Stage 8.3 — Residual rare-behavior reporting
+
+The BRR-uncovered-row audit has now been executed on the 2026-06-21 real-data run. It found 5 residual rows among 307,988 raw rows (0.00162344%) with 477 existing representatives. Strict Complete-Link at `tau=0.85` produced four residual clusters of sizes `[1,1,2,1]`; the only pair cluster has mixed similarity 0.852242. All five rows are Normal in post-hoc partition counts. The aggregate manuscript separately reports 45 uncovered rows among 45,581,516 raw rows; do not add the day-21 count to this aggregate.
+
+The research scope is compression, traceable hierarchical behavioral graph construction, and reporting of underrepresented residual behavior. Downstream attack/anomaly detection and PR-AUC/F1 are outside the study. Residual records are reported separately and are not inserted into the primary hierarchy. A standalone 2026-06-23 report was not included in the supplied files; daily breakdown and cross-day residual-cluster analysis remain pending.

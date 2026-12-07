@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "status": "ablation_harness_implemented_synthetic_tests_added_real_data_pending",
-  "current_stage": "Stage 8.2 — read-only BRR uncovered raw-row diagnostic; real-data execution pending",
+  "status": "uncovered-row audit executed for 2026-06-21; aggregate residual count recorded; cross-day cluster analysis pending",
+  "current_stage": "Stage 8.3 — residual rare-behavior reporting added; 2026-06-21 real-data audit reviewed; multi-day breakdown pending",
   "nodes": [
     {
       "id": "data",
@@ -138,7 +138,7 @@
       "kind": "planned_module",
       "stage": 3,
       "status": "pilot_report_reviewed",
-      "description": "Architecture revision requested by user: before initial similarity graph, process logical 10000-row chunks with fixed preprocessing and local unsupervised KNN-based grouping, retaining approximately 10% actual representative records (1000 per full chunk). This is distinct from later structure-aware graph compression. KNN grouping algorithm not yet specified or implemented; KNN alone is not clustering. Preserve rare/isolated behaviors via label-free novelty/coverage allocation, avoid density-only selection, retain source-to-representative mapping, multiplicity, distances and provenance; flag uncovered records rather than silently discarding them. Labels only for evaluation. Compare rare-pattern recall, coverage error, downstream PR-AUC/recall, cross-chunk neighbor recall, runtime/RAM against unreduced and random baselines. Fixed similarity threshold strictly >0.85; current ZCA provisional, mixed formula parity pending. Full chunk pair count 49,995,000 versus 499,500 for 1000 representatives; 99% reduction in graph-stage comparisons only, not end-to-end KNN cost. Use bounded block or indexed candidate search, no full dataset dense matrix. Cross-chunk representative edges must remain possible. Two successive 10% reductions would retain 1% overall; second-stage budget must be separately validated. Protect mapping and raw security data locally; do not publish raw records or identifiers. Pilot before acceptance; exact grouping, rarity budget, mapping format and cross-file coalescing pending.",
+      "description": "Architecture revision requested by user: before initial similarity graph, process logical 10000-row chunks with fixed preprocessing and local unsupervised KNN-based grouping, retaining approximately 10% actual representative records (1000 per full chunk). This is distinct from later structure-aware graph compression. KNN grouping algorithm not yet specified or implemented; KNN alone is not clustering. Preserve rare/isolated behaviors via label-free novelty/coverage allocation, avoid density-only selection, retain source-to-representative mapping, multiplicity, distances and provenance; flag uncovered records rather than silently discarding them. Labels only for evaluation. Compare compression-only coverage error, uncovered residual count, residual-cluster cohesion, cross-chunk neighbor recall, runtime/RAM against unreduced and random baselines. Downstream attack/anomaly detection and PR-AUC/F1 are outside this study's scope. Fixed similarity threshold strictly >0.85; current ZCA provisional, mixed formula parity pending. Full chunk pair count 49,995,000 versus 499,500 for 1000 representatives; 99% reduction in graph-stage comparisons only, not end-to-end KNN cost. Use bounded block or indexed candidate search, no full dataset dense matrix. Cross-chunk representative edges must remain possible. Two successive 10% reductions would retain 1% overall; second-stage budget must be separately validated. Protect mapping and raw security data locally; do not publish raw records or identifiers. Pilot before acceptance; exact grouping, rarity budget, mapping format and cross-file coalescing pending.",
       "path": "preprocessing/reduction.py"
     },
     {
@@ -449,7 +449,7 @@
       "kind": "module",
       "path": "refinement/uncovered_analysis.py",
       "stage": 8.2,
-      "status": "implemented_synthetic_tests_added",
+      "status": "implemented_and_real_data_executed_2026-06-21",
       "description": "Deterministic agglomerative Complete-Link partition of a pairwise mixed-similarity matrix using a strict threshold; selects an actual input-row medoid for each residual cluster. Diagnostic only."
     },
     {
@@ -457,15 +457,15 @@
       "kind": "script",
       "path": "scripts/analyze_uncovered_rows.py",
       "stage": 8.2,
-      "status": "implemented_real_data_run_pending",
-      "description": "Reconstructs only BRR-uncovered raw rows in chronological evaluation order using feature-only Parquet reads and the frozen transform; verifies BRR indices and saved similarities; computes exact all-pairs mixed similarity and diagnostic Complete-Link clusters. Source partitions are used post hoc only. No production graph or mapping is changed."
+      "status": "real_data_execution_confirmed_2026-06-21",
+      "description": "Read-only audit reconstructs BRR-uncovered raw rows in chronological evaluation order with feature-only Parquet reads and the frozen transform; verifies saved BRR indices, candidates and scores; computes exact all-pairs mixed similarity and deterministic strict Complete-Link clusters. Executed successfully for 2026-06-21: 5/307,988 raw rows uncovered, 477 representatives, four residual clusters of sizes [1,1,2,1], three singletons, and one two-row cluster with pair similarity 0.852242. All five were Normal in post-hoc partition counts. Source partitions do not influence feature extraction or clustering. No production graph or mapping is changed."
     },
     {
       "id": "uncovered_row_tests",
       "kind": "test",
       "path": "tests/test_uncovered_rows.py",
       "stage": 8.2,
-      "status": "synthetic_tests_added_execution_pending",
+      "status": "user_reported_passed",
       "description": "Tests strict Complete-Link threshold semantics, non-transitive chain handling, deterministic tie-breaking, real-row medoid selection, empty inputs and invalid similarity matrices."
     },
     {
@@ -473,8 +473,22 @@
       "kind": "artifact",
       "path": "artifacts/uncovered_audit/",
       "stage": 8.2,
-      "status": "local_outputs_not_generated",
-      "description": "Local report.json, uncovered_rows.csv, residual_clusters.csv and pairwise_similarity.csv; raw row locations and generated outputs must remain local and must not be committed."
+      "status": "local_outputs_received_and_reviewed_for_2026-06-21",
+      "description": "Local report.json, uncovered_rows.csv, residual_clusters.csv and pairwise_similarity.csv reviewed for 2026-06-21. Numeric summary may be recorded in the knowledge graph; raw rows, source paths and detailed pairwise outputs remain local and must not be committed."
+    },
+    {
+      "id": "residual_rare_behavior_reporting",
+      "kind": "evaluation_concept",
+      "stage": 8.3,
+      "status": "operational_definition_and_single_day_evidence_reported",
+      "description": "Compression-only auxiliary reporting layer. Operationally, a residual record is one whose best score against its structural assignment and the current representative set does not exceed BRR threshold tau=0.85. Residual records are retained and reported separately; they are not classified as attacks/anomalies, not used to train a detector, and not inserted into the primary structural or temporal hierarchy. Label/partition information is used only post hoc to describe composition. This uncovered-coverage definition is distinct from the separate low-structural-mass rarity proxy."
+    },
+    {
+      "id": "uncovered_row_day21_result",
+      "kind": "local_evaluation_result",
+      "stage": 8.3,
+      "status": "reviewed_numeric_summary_only",
+      "description": "2026-06-21: 307,988 raw rows; 477 existing representatives; 5 BRR-uncovered rows (0.00162344%); four strict Complete-Link clusters with sizes [1,1,2,1], three singletons and one two-row cluster. The two-row cluster has pairwise mixed similarity 0.852242, strictly above tau=0.85; its members' BRR scores are 0.841872 and 0.849768. All five residual rows are Normal in post-hoc partition counts. Clustering is label-blind. Raw rows and source paths remain local."
     }
   ],
   "edges": [
@@ -858,6 +872,18 @@
       "to": "uncovered_row_analysis_artifacts",
       "relation": "produces_local_diagnostic_outputs",
       "status": "implemented"
+    },
+    {
+      "from": "uncovered_row_audit",
+      "to": "residual_rare_behavior_reporting",
+      "relation": "provides_operational_residual_coverage_evidence",
+      "status": "reviewed"
+    },
+    {
+      "from": "uncovered_row_day21_result",
+      "to": "residual_rare_behavior_reporting",
+      "relation": "single_day_empirical_example",
+      "status": "reviewed"
     }
   ],
   "symbols": [
@@ -2265,7 +2291,7 @@
       ],
       "stage": 8.2,
       "tests": [],
-      "status": "implemented_real_data_run_pending"
+      "status": "real_data_run_confirmed_2026-06-21"
     }
   ],
   "symbol_fields": [
@@ -2305,7 +2331,7 @@
     "Replicate ablations on multiple independent days and report runtime and peak RAM.",
     "Review whether disabling the hard K gate changes group-size tails under the retained cubic size penalty.",
     "Decide whether a later ablation stage should propagate the chunk-level variants through the daily/monthly/yearly temporal hierarchy.",
-    "Run scripts/analyze_uncovered_rows.py on a completed local BRR day; verify the residual count, inspect strict Complete-Link cluster sizes and post-hoc partition composition, and decide separately whether a later, approved method should add residual representatives to the hierarchy."
+    "Obtain standalone BRR audit outputs for additional days, including 2026-06-23 if available, then reconcile daily residual counts against the aggregate 45 without double counting. Keep cross-day clustering diagnostic and separate from the primary hierarchy unless explicitly validated."
   ],
   "profile_summary": {
     "rows": 48759366,
@@ -2390,6 +2416,10 @@
     {
       "date": "2026-12-07",
       "decision": "Added a read-only BRR uncovered-row diagnostic. BRR uncovered indices refer to raw records in chronological evaluation order, not graph vertices. The script reconstructs only those records with feature-only Parquet reads and the frozen transform, verifies saved BRR indices/candidates/scores and nearest-representative results, then performs exact all-pairs mixed-similarity Complete-Link clustering with a strict threshold. Partition metadata is used post hoc only. No residual rows are merged into the production structural or temporal hierarchy; real-data execution remains pending."
+    },
+    {
+      "date": "2026-12-07",
+      "decision": "Scope clarification and residual rare-behavior evidence: this study is limited to record compression, traceable hierarchical behavioral graph construction, and reporting of underrepresented residual behavior; downstream attack/anomaly detection and PR-AUC/F1 evaluation are out of scope. BRR residuals are operationally records whose best similarity to the assigned/current representative set is <=0.85. They are reported in an auxiliary layer, not inserted into the primary hierarchy. The aggregate manuscript reports 45 residual rows among 45,581,516 raw rows; the separately audited 2026-06-21 run has 5/307,988 residual rows, grouped into [1,1,2,1], with a two-row pair similarity of 0.852242 and all five Normal post hoc. The day-21 count must not be added to the aggregate. No separate 2026-06-23 report was supplied."
     }
   ],
   "direct_scrac_integration": {
@@ -2525,7 +2555,7 @@
     "source_partition_directories_used_only_for_file_discovery": true
   },
   "uncovered_row_audit": {
-    "status": "implemented_synthetic_tests_added_real_data_run_pending",
+    "status": "single_day_real_data_run_confirmed_multi_day_breakdown_pending",
     "entrypoint": "scripts.analyze_uncovered_rows.run",
     "algorithm": "deterministic agglomerative strict Complete-Link on exact mixed similarity",
     "inputs": [
@@ -2557,6 +2587,47 @@
       "Clustering is label-blind; partition names are inspected only post hoc.",
       "No structural mapping, daily quotient or monthly hierarchy is modified.",
       "The audit does not equate non-coverage with attack, anomaly or novelty."
-    ]
+    ],
+    "operational_definition": {
+      "score": "max(similarity_to_structural_assignment, maximum_similarity_to_current_representatives)",
+      "uncovered_rule": "score <= tau",
+      "tau": 0.85,
+      "scope": "representation coverage only; not attack, anomaly or novelty classification",
+      "labels_used_for_clustering": false
+    },
+    "aggregate_reported_count": {
+      "raw_rows": 45581516,
+      "uncovered_rows": 45,
+      "count_based_uncovered_fraction": 9.872422847892993e-7,
+      "note": "The manuscript reports 45 uncovered rows in the aggregate run. Do not add the 2026-06-21 count to this aggregate. The exact daily decomposition is not available in the supplied artifacts."
+    },
+    "day_2026_06_21": {
+      "raw_rows": 307988,
+      "representatives": 477,
+      "uncovered_rows": 5,
+      "uncovered_fraction": 0.00001623439874280816,
+      "cluster_sizes": [
+        1,
+        1,
+        2,
+        1
+      ],
+      "singleton_count": 3,
+      "pair_cluster_similarity": 0.8522420217789339,
+      "pair_member_brr_scores": [
+        0.8418717736286904,
+        0.8497680363723537
+      ],
+      "posthoc_partition_counts": {
+        "normal": 5,
+        "attacks": 0,
+        "other": 0
+      }
+    },
+    "day_2026_06_23": {
+      "separate_report_received": false,
+      "note": "The date lies within the reported 20-day interval, but no standalone day-level audit artifact was supplied; do not assert a daily count or cluster structure."
+    },
+    "research_scope": "compression and hierarchical behavioral graph construction, plus separate reporting of residual underrepresented behavior; no downstream attack/anomaly detector or data-exploitation task"
   }
 }
