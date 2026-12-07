@@ -98,6 +98,13 @@ def run(root, day, evaluation_dir, refinement_dir, transform_path, output,
     output = Path(output)
     if not root.is_dir():
         raise FileNotFoundError(f"dataset root not found: {root}")
+    output_resolved = output.resolve()
+    for source_dir in (evaluation_dir, refinement_dir):
+        source_resolved = source_dir.resolve()
+        if output_resolved == source_resolved or source_resolved in output_resolved.parents:
+            raise ValueError("use an independent output directory; do not write inside evaluation or BRR artifacts")
+    if root.resolve() in output_resolved.parents:
+        raise ValueError("write audit outputs outside the raw dataset root")
     for path in (evaluation_dir, refinement_dir, transform_path):
         if not path.exists():
             raise FileNotFoundError(path)
