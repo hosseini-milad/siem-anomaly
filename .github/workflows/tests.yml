@@ -8,6 +8,7 @@ on:
       - feature/topology-preservation-metrics
       - fix/spectral-nonzero-eigenvalue-comparison
       - fix/componentwise-positive-spectrum
+      - analysis/uncovered-row-audit
   pull_request:
     branches:
       - feature/temporal-component-hierarchy
