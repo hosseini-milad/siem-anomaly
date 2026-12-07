@@ -186,3 +186,7 @@ Added isolated `scripts.run_paper_baselines` and synthetic regression tests in `
 
 
 Paper V08 benchmark refinement: candidate_recall evaluates exact threshold-qualified top-k neighbor recall on sampled valid query representatives before graph allocation; final-edge recall remains separate. Embedding construction and linkage similarity matrix cost are included in each respective method's timing. C/Q/D uses a copy of the continuous feature matrix for raw graph construction to avoid mutation of the common input. Synthetic candidate recall regression added; CI and real data pending.
+
+
+## Paper V09 cost and scalability follow-up (experimental)
+Added `graph.direct_scrac_blocked.direct_scrac_blocked` with bounded similarity blocks, vectorized group scores and reference arithmetic for boundary/tie rechecks. Original production untouched. `scripts.run_scrac_scalability.run` evaluates isolated original/blocked/condensed Complete-Link on historical daily descriptors at nested sizes, optional separate-day parameter calibration and parity checks. `scripts.paper_runtime_repro.collect` extracts actual historical durations and disjoint storage inventory; `profile` measures the unmodified full pipeline on explicit days; `fingerprint` hashes worktree code and transform; `compare_runs` checks scientific numerical repeatability. Synthetic regression tests added; real-data parity, performance and reproducibility pending. See docs/PAPER_V09_FOLLOWUP.md.

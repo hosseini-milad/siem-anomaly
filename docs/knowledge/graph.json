@@ -457,6 +457,34 @@
       "path": "tests/test_ablation_runner.py",
       "stage": 8.2,
       "status": "added_execution_pending"
+    },
+    {
+      "id": "scrac_blocked",
+      "path": "graph/direct_scrac_blocked.py",
+      "kind": "module",
+      "stage": 8.3,
+      "status": "implemented_pending_execution"
+    },
+    {
+      "id": "scrac_scalability",
+      "path": "scripts/run_scrac_scalability.py",
+      "kind": "module",
+      "stage": 8.3,
+      "status": "implemented_pending_execution"
+    },
+    {
+      "id": "paper_runtime_repro",
+      "path": "scripts/paper_runtime_repro.py",
+      "kind": "module",
+      "stage": 8.3,
+      "status": "implemented_pending_execution"
+    },
+    {
+      "id": "paper_v09_tests",
+      "path": "tests/test_paper_v09.py",
+      "kind": "test",
+      "stage": 8.3,
+      "status": "implemented_pending_execution"
     }
   ],
   "edges": [
@@ -826,6 +854,24 @@
     {
       "from": "paper_v08_baseline_runner",
       "to": "paper_v08_baseline_tests",
+      "relation": "tested_by",
+      "status": "test_added"
+    },
+    {
+      "from": "scrac_blocked",
+      "to": "paper_v09_tests",
+      "relation": "tested_by",
+      "status": "test_added"
+    },
+    {
+      "from": "scrac_scalability",
+      "to": "paper_v09_tests",
+      "relation": "tested_by",
+      "status": "test_added"
+    },
+    {
+      "from": "paper_runtime_repro",
+      "to": "paper_v09_tests",
       "relation": "tested_by",
       "status": "test_added"
     }
@@ -2386,6 +2432,204 @@
         "tests/test_ablation_runner.py"
       ],
       "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "graph.direct_scrac_blocked.direct_scrac_blocked",
+      "path": "graph/direct_scrac_blocked.py",
+      "inputs": [
+        "features",
+        "mass",
+        "SCRAC parameters"
+      ],
+      "outputs": [
+        "partition",
+        "statistics"
+      ],
+      "calls": [
+        "preprocessing.reduction.select_representatives",
+        "graph.sc_fagc.mixed_similarity",
+        "graph.sc_fagc.size_penalty"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil"
+      ],
+      "stage": 8.3,
+      "tests": [
+        "tests/test_paper_v09.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_scrac_scalability.run",
+      "path": "scripts/run_scrac_scalability.py",
+      "inputs": [
+        "daily atoms",
+        "sizes",
+        "seeds",
+        "calibration config"
+      ],
+      "outputs": [
+        "observations and parity/speed CSV",
+        "manifest"
+      ],
+      "calls": [
+        "scripts.run_scrac_scalability.isolated"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil"
+      ],
+      "stage": 8.3,
+      "tests": [
+        "tests/test_paper_v09.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_scrac_scalability.isolated",
+      "path": "scripts/run_scrac_scalability.py",
+      "inputs": [
+        "method",
+        "sample size",
+        "seed",
+        "atoms path"
+      ],
+      "outputs": [
+        "isolated time/RSS and quality"
+      ],
+      "calls": [
+        "scripts.run_scrac_scalability.worker"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil"
+      ],
+      "stage": 8.3,
+      "tests": [
+        "tests/test_paper_v09.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_scrac_scalability.worker",
+      "path": "scripts/run_scrac_scalability.py",
+      "inputs": [
+        "historical daily descriptors",
+        "parameters"
+      ],
+      "outputs": [
+        "partition hash and metrics"
+      ],
+      "calls": [
+        "graph.direct_scrac.direct_scrac",
+        "graph.direct_scrac_blocked.direct_scrac_blocked",
+        "scripts.run_scrac_scalability.complete_link",
+        "scripts.run_scrac_scalability.partition_quality"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil"
+      ],
+      "stage": 8.3,
+      "tests": [
+        "tests/test_paper_v09.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.paper_runtime_repro.collect",
+      "path": "scripts/paper_runtime_repro.py",
+      "inputs": [
+        "historical run root"
+      ],
+      "outputs": [
+        "historical summary, daily costs, storage inventory"
+      ],
+      "calls": [],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil"
+      ],
+      "stage": 8.3,
+      "tests": [
+        "tests/test_paper_v09.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.paper_runtime_repro.profile",
+      "path": "scripts/paper_runtime_repro.py",
+      "inputs": [
+        "raw data",
+        "transform",
+        "explicit days"
+      ],
+      "outputs": [
+        "live wall time, sampled RSS, stage times"
+      ],
+      "calls": [
+        "scripts.run_full_pipeline_batch.run"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil"
+      ],
+      "stage": 8.3,
+      "tests": [
+        "tests/test_paper_v09.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.paper_runtime_repro.fingerprint",
+      "path": "scripts/paper_runtime_repro.py",
+      "inputs": [
+        "worktree",
+        "transform",
+        "expected commit"
+      ],
+      "outputs": [
+        "hash manifest"
+      ],
+      "calls": [],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil"
+      ],
+      "stage": 8.3,
+      "tests": [
+        "tests/test_paper_v09.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.paper_runtime_repro.compare_runs",
+      "path": "scripts/paper_runtime_repro.py",
+      "inputs": [
+        "two baseline runs"
+      ],
+      "outputs": [
+        "numerical repeatability report"
+      ],
+      "calls": [],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil"
+      ],
+      "stage": 8.3,
+      "tests": [
+        "tests/test_paper_v09.py"
+      ],
+      "status": "implemented_pending_execution"
     }
   ],
   "symbol_fields": [
@@ -2658,5 +2902,25 @@
       "summary.csv"
     ],
     "production_defaults_changed": false
+  },
+  "paper_v09_followup": {
+    "status": "implemented_pending_ci_and_real_data",
+    "production_changed": false,
+    "entrypoints": [
+      "scripts.run_scrac_scalability",
+      "scripts.paper_runtime_repro"
+    ],
+    "outputs": [
+      "observations.csv",
+      "paired_comparison.csv",
+      "manifest.json",
+      "historical_summary.json",
+      "historical_daily_costs.csv",
+      "storage_inventory.csv",
+      "profile_summary.json",
+      "profile_stages.csv",
+      "fingerprint JSON",
+      "reproduction comparison JSON"
+    ]
   }
 }
