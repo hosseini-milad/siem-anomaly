@@ -443,6 +443,20 @@
       "stage": 8.1,
       "status": "added_execution_pending",
       "description": "Creates Parquet data with deliberately non-castable label columns and verifies feature-only chunk reading succeeds without requesting those columns."
+    },
+    {
+      "id": "paper_v08_baseline_runner",
+      "kind": "module",
+      "path": "scripts/run_paper_baselines.py",
+      "stage": 8.2,
+      "status": "implemented_pending_execution"
+    },
+    {
+      "id": "paper_v08_baseline_tests",
+      "kind": "test",
+      "path": "tests/test_ablation_runner.py",
+      "stage": 8.2,
+      "status": "added_execution_pending"
     }
   ],
   "edges": [
@@ -806,6 +820,12 @@
     {
       "from": "feature_only_chunk_reader",
       "to": "ablation_pilot_chunk_tests",
+      "relation": "tested_by",
+      "status": "test_added"
+    },
+    {
+      "from": "paper_v08_baseline_runner",
+      "to": "paper_v08_baseline_tests",
       "relation": "tested_by",
       "status": "test_added"
     }
@@ -2141,6 +2161,231 @@
         "tests/test_ablation.py"
       ],
       "status": "implemented_real_data_execution_pending"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.run",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "CLI args",
+        "local Parquet",
+        "frozen transform"
+      ],
+      "outputs": [
+        "manifest and CSV/JSONL aggregates"
+      ],
+      "calls": [
+        "graph.pilot.chunks",
+        "preprocessing.reduction.select_representatives",
+        "graph.direct_scrac.direct_scrac",
+        "evaluation.topology_metrics.evaluate_topology_metrics",
+        "refinement.behavioral_mapping.refine"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil",
+        "pyarrow"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.farthest_first",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "mixed embedding",
+        "budget",
+        "seed"
+      ],
+      "outputs": [
+        "indices"
+      ],
+      "calls": [
+        "scripts.run_paper_baselines.dist2"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil",
+        "pyarrow"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.alternate_medoids",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "embedding",
+        "budget",
+        "seed",
+        "iterations"
+      ],
+      "outputs": [
+        "medoids",
+        "labels"
+      ],
+      "calls": [
+        "scripts.run_paper_baselines.euclidean_assign",
+        "scripts.run_paper_baselines.dist2"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil",
+        "pyarrow"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.linkage_partition",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "similarity",
+        "CC labels",
+        "threshold/capacity or target"
+      ],
+      "outputs": [
+        "labels"
+      ],
+      "calls": [
+        "scipy.cluster.hierarchy.linkage",
+        "scipy.cluster.hierarchy.to_tree",
+        "scipy.cluster.hierarchy.cut_tree"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil",
+        "pyarrow"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.heavy_edge",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "sparse graph",
+        "target",
+        "optional seed"
+      ],
+      "outputs": [
+        "labels"
+      ],
+      "calls": [
+        "evaluation.topology_metrics.quotient_graph"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil",
+        "pyarrow"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.loukas_variation",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "sparse graph",
+        "target",
+        "seed"
+      ],
+      "outputs": [
+        "labels"
+      ],
+      "calls": [
+        "graph_coarsening.coarsening_utils.coarsen"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil",
+        "pyarrow"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.brr_variant",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "raw and representative features",
+        "assigned IDs",
+        "local IDs",
+        "mode"
+      ],
+      "outputs": [
+        "scores",
+        "target",
+        "comparison count"
+      ],
+      "calls": [
+        "evaluation.representation.nearest",
+        "refinement.behavioral_mapping.refine",
+        "scripts.run_paper_baselines.candidate_brr"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy",
+        "psutil",
+        "pyarrow"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.candidate_recall",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "transformed representative features",
+        "seed",
+        "sample query count",
+        "k",
+        "pool",
+        "eps"
+      ],
+      "outputs": [
+        "candidate and reranked top-k recall counts and rates"
+      ],
+      "calls": [
+        "preprocessing.reduction.embedding",
+        "graph.sc_fagc.mixed_similarity",
+        "scipy.spatial.cKDTree"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
     }
   ],
   "symbol_fields": [
@@ -2393,5 +2638,25 @@
     "label_columns_requested": false,
     "source_paths_returned_to_runner": false,
     "source_partition_directories_used_only_for_file_discovery": true
+  },
+  "paper_v08_baselines": {
+    "status": "implemented_pending_ci_and_local_data_execution",
+    "entrypoint": "scripts.run_paper_baselines",
+    "scope": "sampled chunk and day, independent of production",
+    "methods": [
+      "A selection",
+      "B constrained clustering",
+      "C structural quotient",
+      "D daily BRR",
+      "E optional KD candidate, reranked top-k and final-edge recall",
+      "S optional selection budget sweep"
+    ],
+    "outputs": [
+      "manifest.json",
+      "observations.jsonl",
+      "all_observations.csv",
+      "summary.csv"
+    ],
+    "production_defaults_changed": false
   }
 }
