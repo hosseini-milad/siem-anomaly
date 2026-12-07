@@ -179,3 +179,20 @@ The real-data ablation, cKDTree candidate-recall validation, multi-day replicati
 
 
 Ablation scope clarification: the C/Q/D toggles affect the first-stage raw-chunk representative reduction. The subsequent Direct SCRAC internal priority-seed selector remains fixed to the existing implementation. The runner stops at chunk-level SCRAC and graph-representation diagnostics; it does not rebuild the day/month/year temporal hierarchy. Peak RSS, path stretch and spectral distortion remain future measurements.
+
+
+## Stage 8.2 — BRR uncovered raw-row audit (diagnostic only)
+
+Added a read-only diagnostic for records that BRR marks as uncovered. These entries are raw Parquet rows indexed in the original chronological evaluation order; they are not existing graph vertices or representatives. The audit reconstructs only those rows by replaying the same logical-day ordering with feature-only Parquet reads and the already-fitted transform. It verifies the uncovered indices, BRR candidate IDs and saved similarity scores, then recomputes nearest-representative scores as an alignment check.
+
+The residual records are compared exhaustively with the exact mixed similarity used by the project and partitioned using deterministic agglomerative Complete-Link. A merge is allowed only when the minimum cross-cluster similarity is strictly greater than the BRR threshold (default: the threshold recorded in the BRR report). A real input row medoid is reported for each cluster. Partition names are consulted only after clustering for post-hoc normal/attack counts; they are not loaded as feature columns and do not influence similarity or clustering.
+
+The audit is diagnostic only: it does not change the structural mapping, behavioral mapping, daily quotient, or monthly hierarchy, and it does not claim that an uncovered row is an attack or anomaly.
+
+Run locally:
+
+`python -m pytest tests/test_uncovered_rows.py -q`
+
+`python -m scripts.analyze_uncovered_rows --root dataset/parquet --day 2026-06-21 --evaluation artifacts/full_pipeline_run/evaluation/2026-06-21 --refinement artifacts/full_pipeline_run/behavioral_refinement/2026-06-21 --transform artifacts/preprocessing/transform.npz --output artifacts/uncovered_audit/2026-06-21`
+
+Outputs are local only: `report.json`, `uncovered_rows.csv`, `residual_clusters.csv`, and `pairwise_similarity.csv`. The real-data run and review of its cluster structure remain pending.

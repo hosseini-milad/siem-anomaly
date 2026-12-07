@@ -296,3 +296,20 @@ Implementation status: selector, capacity toggle, quotient diagnostics, runner a
 
 
 Ablation scope: C/Q/D ablations apply to the first-stage raw-chunk reduction. Direct SCRAC's internal priority-seed selector is held fixed. Current runner stops after chunk-level SCRAC and quotient representation diagnostics; daily/monthly/yearly temporal hierarchy is not recomputed.
+
+
+## Stage 8.2 — BRR uncovered-row diagnostic
+
+```mermaid
+flowchart TD
+    E[BRR evaluation and uncovered-row artifacts] --> U[Uncovered raw-row indices]
+    D[Raw Parquet plus frozen transform] --> R[Reconstruct requested rows in chronological order using feature-only reads]
+    U --> R
+    R --> V[Verify BRR row indices and saved similarity scores]
+    V --> S[Exact pairwise mixed similarity]
+    S --> C[Deterministic strict Complete-Link clustering]
+    C --> O[Local residual rows, cluster summaries and pairwise CSV]
+    P[Source partition metadata] -. post-hoc counts only .-> O
+```
+
+`scripts.analyze_uncovered_rows.run` is read-only with respect to the production pipeline. It treats BRR residual entries as raw rows, not graph vertices; reuses the frozen transform; verifies row alignment against `evaluation.json`, `row_scores.npz` and `uncovered_rows.npz`; and clusters the residual rows using the exact mixed-similarity function with a strict Complete-Link threshold. The source partition is inspected only after clustering. No residual cluster is inserted into the structural or temporal hierarchy. Tests: `tests/test_uncovered_rows.py`; synthetic unit tests added, real-data execution pending.

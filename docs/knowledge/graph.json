@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "ablation_harness_implemented_synthetic_tests_added_real_data_pending",
-  "current_stage": "Ablation study — C/Q/D selection, hard capacity and quotient graph controls",
+  "current_stage": "Stage 8.2 — read-only BRR uncovered raw-row diagnostic; real-data execution pending",
   "nodes": [
     {
       "id": "data",
@@ -443,6 +443,38 @@
       "stage": 8.1,
       "status": "added_execution_pending",
       "description": "Creates Parquet data with deliberately non-castable label columns and verifies feature-only chunk reading succeeds without requesting those columns."
+    },
+    {
+      "id": "uncovered_row_analysis",
+      "kind": "module",
+      "path": "refinement/uncovered_analysis.py",
+      "stage": 8.2,
+      "status": "implemented_synthetic_tests_added",
+      "description": "Deterministic agglomerative Complete-Link partition of a pairwise mixed-similarity matrix using a strict threshold; selects an actual input-row medoid for each residual cluster. Diagnostic only."
+    },
+    {
+      "id": "uncovered_row_audit",
+      "kind": "script",
+      "path": "scripts/analyze_uncovered_rows.py",
+      "stage": 8.2,
+      "status": "implemented_real_data_run_pending",
+      "description": "Reconstructs only BRR-uncovered raw rows in chronological evaluation order using feature-only Parquet reads and the frozen transform; verifies BRR indices and saved similarities; computes exact all-pairs mixed similarity and diagnostic Complete-Link clusters. Source partitions are used post hoc only. No production graph or mapping is changed."
+    },
+    {
+      "id": "uncovered_row_tests",
+      "kind": "test",
+      "path": "tests/test_uncovered_rows.py",
+      "stage": 8.2,
+      "status": "synthetic_tests_added_execution_pending",
+      "description": "Tests strict Complete-Link threshold semantics, non-transitive chain handling, deterministic tie-breaking, real-row medoid selection, empty inputs and invalid similarity matrices."
+    },
+    {
+      "id": "uncovered_row_analysis_artifacts",
+      "kind": "artifact",
+      "path": "artifacts/uncovered_audit/",
+      "stage": 8.2,
+      "status": "local_outputs_not_generated",
+      "description": "Local report.json, uncovered_rows.csv, residual_clusters.csv and pairwise_similarity.csv; raw row locations and generated outputs must remain local and must not be committed."
     }
   ],
   "edges": [
@@ -808,6 +840,24 @@
       "to": "ablation_pilot_chunk_tests",
       "relation": "tested_by",
       "status": "test_added"
+    },
+    {
+      "from": "uncovered_row_analysis",
+      "to": "uncovered_row_audit",
+      "relation": "provides_complete_link_clustering_and_cluster_summaries",
+      "status": "implemented"
+    },
+    {
+      "from": "uncovered_row_audit",
+      "to": "uncovered_row_tests",
+      "relation": "algorithm_unit_tests",
+      "status": "test_added"
+    },
+    {
+      "from": "uncovered_row_audit",
+      "to": "uncovered_row_analysis_artifacts",
+      "relation": "produces_local_diagnostic_outputs",
+      "status": "implemented"
     }
   ],
   "symbols": [
@@ -2141,6 +2191,81 @@
         "tests/test_ablation.py"
       ],
       "status": "implemented_real_data_execution_pending"
+    },
+    {
+      "qualified_name": "refinement.uncovered_analysis.complete_link_clusters",
+      "path": "refinement/uncovered_analysis.py",
+      "inputs": [
+        "symmetric pairwise mixed-similarity matrix",
+        "strict threshold"
+      ],
+      "outputs": [
+        "deterministic complete-link partition of residual row indices"
+      ],
+      "calls": [],
+      "dependencies": [
+        "numpy"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_uncovered_rows.py"
+      ],
+      "status": "implemented"
+    },
+    {
+      "qualified_name": "refinement.uncovered_analysis.summarize_complete_link_clusters",
+      "path": "refinement/uncovered_analysis.py",
+      "inputs": [
+        "pairwise mixed-similarity matrix",
+        "complete-link clusters"
+      ],
+      "outputs": [
+        "cluster sizes",
+        "minimum and mean pair similarity",
+        "actual-row medoid index"
+      ],
+      "calls": [],
+      "dependencies": [
+        "numpy"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_uncovered_rows.py"
+      ],
+      "status": "implemented"
+    },
+    {
+      "qualified_name": "scripts.analyze_uncovered_rows.run",
+      "path": "scripts/analyze_uncovered_rows.py",
+      "inputs": [
+        "raw Parquet root and day",
+        "evaluation and BRR artifact folders",
+        "frozen transform",
+        "output folder"
+      ],
+      "outputs": [
+        "local residual-row CSV",
+        "cluster summary CSV",
+        "pairwise similarity CSV",
+        "JSON audit report"
+      ],
+      "calls": [
+        "graph.pilot.chunks",
+        "preprocessing.transform.Transform.apply",
+        "evaluation.representation.nearest",
+        "refinement.behavioral_mapping.refine",
+        "graph.sc_fagc.mixed_similarity",
+        "refinement.uncovered_analysis.complete_link_clusters",
+        "refinement.uncovered_analysis.summarize_complete_link_clusters"
+      ],
+      "dependencies": [
+        "numpy",
+        "pyarrow",
+        "scipy"
+      ],
+      "stage": 8.2,
+      "tests": [],
+      "status": "implemented_real_data_run_pending"
     }
   ],
   "symbol_fields": [
@@ -2179,7 +2304,8 @@
     "Run the 50k temporal pilot and inspect all seven ablation rows before any full-day run.",
     "Replicate ablations on multiple independent days and report runtime and peak RAM.",
     "Review whether disabling the hard K gate changes group-size tails under the retained cubic size penalty.",
-    "Decide whether a later ablation stage should propagate the chunk-level variants through the daily/monthly/yearly temporal hierarchy."
+    "Decide whether a later ablation stage should propagate the chunk-level variants through the daily/monthly/yearly temporal hierarchy.",
+    "Run scripts/analyze_uncovered_rows.py on a completed local BRR day; verify the residual count, inspect strict Complete-Link cluster sizes and post-hoc partition composition, and decide separately whether a later, approved method should add residual representatives to the hierarchy."
   ],
   "profile_summary": {
     "rows": 48759366,
@@ -2260,6 +2386,10 @@
     {
       "date": "2026-11-29",
       "decision": "The ablation runner calls graph.pilot.chunks(feature_only=True, return_metadata=False). Parquet reads request only the 25 feature inputs and flow_start; label columns are not loaded and source paths/offsets are not returned to the runner. Normal/attacks partition directory names are used only to discover the two data partitions."
+    },
+    {
+      "date": "2026-12-07",
+      "decision": "Added a read-only BRR uncovered-row diagnostic. BRR uncovered indices refer to raw records in chronological evaluation order, not graph vertices. The script reconstructs only those records with feature-only Parquet reads and the frozen transform, verifies saved BRR indices/candidates/scores and nearest-representative results, then performs exact all-pairs mixed-similarity Complete-Link clustering with a strict threshold. Partition metadata is used post hoc only. No residual rows are merged into the production structural or temporal hierarchy; real-data execution remains pending."
     }
   ],
   "direct_scrac_integration": {
@@ -2393,5 +2523,40 @@
     "label_columns_requested": false,
     "source_paths_returned_to_runner": false,
     "source_partition_directories_used_only_for_file_discovery": true
+  },
+  "uncovered_row_audit": {
+    "status": "implemented_synthetic_tests_added_real_data_run_pending",
+    "entrypoint": "scripts.analyze_uncovered_rows.run",
+    "algorithm": "deterministic agglomerative strict Complete-Link on exact mixed similarity",
+    "inputs": [
+      "raw Parquet logical day",
+      "evaluation.json",
+      "daily_representatives.npz",
+      "row_scores.npz",
+      "BRR report.json",
+      "uncovered_rows.npz",
+      "frozen transform.npz"
+    ],
+    "outputs": [
+      "report.json",
+      "uncovered_rows.csv",
+      "residual_clusters.csv",
+      "pairwise_similarity.csv"
+    ],
+    "calls": [
+      "graph.pilot.chunks(feature_only=True,return_metadata=True)",
+      "preprocessing.transform.Transform.apply",
+      "evaluation.representation.nearest",
+      "refinement.behavioral_mapping.refine",
+      "graph.sc_fagc.mixed_similarity",
+      "refinement.uncovered_analysis.complete_link_clusters",
+      "refinement.uncovered_analysis.summarize_complete_link_clusters"
+    ],
+    "constraints": [
+      "BRR residual entries are raw records, not existing graph vertices.",
+      "Clustering is label-blind; partition names are inspected only post hoc.",
+      "No structural mapping, daily quotient or monthly hierarchy is modified.",
+      "The audit does not equate non-coverage with attack, anomaly or novelty."
+    ]
   }
 }
