@@ -296,3 +296,27 @@ Implementation status: selector, capacity toggle, quotient diagnostics, runner a
 
 
 Ablation scope: C/Q/D ablations apply to the first-stage raw-chunk reduction. Direct SCRAC's internal priority-seed selector is held fixed. Current runner stops after chunk-level SCRAC and quotient representation diagnostics; daily/monthly/yearly temporal hierarchy is not recomputed.
+
+
+## Paper V08 baseline runner (experimental)
+```mermaid
+flowchart TD
+  A[Fixed temporal sample and frozen transform] --> B[Selection baselines A]
+  A --> C[Production selector and indexed graph]
+  C --> D[Clustering baselines B]
+  D --> E[Common structural quotient audit C]
+  C --> F[Production daily representatives]
+  F --> G[Independent BRR comparison D]
+  C --> H[Optional edge audit E]
+  A --> I[Optional budget sweep S]
+  B --> J[Aggregate JSONL and CSV]
+  D --> J
+  E --> J
+  G --> J
+  H --> J
+  I --> J
+```
+
+
+## Paper V08 controlled baseline benchmark
+Added isolated `scripts.run_paper_baselines` and synthetic regression tests in `tests/test_ablation_runner.py`. A: production selector vs random, farthest-first, alternating K-medoids and optional C/Q/D. B: production Direct SCRAC vs threshold/capacity and matched linkage controls, matched unconstrained medoids and ablations. C: common quotient audit vs heavy/random edge matching, optional upstream Loukas. D: sampled-day structural/local/candidate/exact/fallback coverage. E/S: optional final-edge recall and selection budget sweep. No production changes. Outputs and sampling/timing limitations documented in `docs/PAPER_V08_BASELINES.md`. Real-data execution and CI pending; SC-FAGC/STPGC not implemented here.
