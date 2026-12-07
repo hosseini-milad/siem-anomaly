@@ -305,6 +305,50 @@ def loukas_variation(g, target, seed=42):
     return labels
 
 
+def candidate_recall(f, seed, sample_queries=128, k=12, pool=64, eps=.2):
+    """Recall of eligible exact top-k before degree allocation.
+    Same valid-row filtering and stable score/ID ties as build_indexed_graph.
+    Sample query nodes, compare against all valid nodes in bounded blocks.
+    """
+    e,valid=embedding(*f)
+    ids=np.flatnonzero(valid)
+    if len(ids)<2:
+        return {"query_count":0,"eligible_neighbors":0,"recalled_neighbors":0,
+                "candidate_recall":None,"reranked_topk_recall":None}
+    query=np.sort(np.random.default_rng(seed).choice(ids,min(sample_queries,len(ids)),replace=False))
+    tree=cKDTree(e[ids])
+    _,local=tree.query(e[query],k=min(pool+1,len(ids)),eps=eps,workers=1)
+    candidates=ids[np.asarray(local).reshape(len(query),-1)]
+    nref=0; found=0; reranked=0; nonempty=0; macro=[]; macro_top=[]
+    for i in range(0,len(query),BLOCK):
+        q=query[i:i+BLOCK]
+        scores=mixed_similarity(*take(f,q),*take(f,ids))
+        scores[q[:,None]==ids[None,:]]=-np.inf
+        for row,j in enumerate(q):
+            scores_i=scores[row]
+            order=np.lexsort((ids,-scores_i))[:k]
+            ref=ids[order[scores_i[order]>TAU]]
+            if not len(ref):
+                continue
+            c=candidates[i+row]
+            c=c[c!=j]
+            nref+=len(ref); nonempty+=1
+            overlap=int(np.isin(ref,c).sum())
+            found+=overlap; macro.append(overlap/len(ref))
+            local_scores=mixed_similarity(*take(f,slice(j,j+1)),*take(f,c)).ravel()
+            sort=np.lexsort((c,-local_scores))[:k]
+            final=c[sort[local_scores[sort]>TAU]]
+            hits=int(np.isin(ref,final).sum())
+            reranked+=hits; macro_top.append(hits/len(ref))
+    return {"query_count":len(query),"queries_with_eligible_neighbors":nonempty,
+            "eligible_neighbors":nref,"recalled_neighbors":found,
+            "reranked_recalled_neighbors":reranked,
+            "candidate_recall":found/nref if nref else None,
+            "reranked_topk_recall":reranked/nref if nref else None,
+            "candidate_recall_macro":float(np.mean(macro)) if macro else None,
+            "reranked_topk_recall_macro":float(np.mean(macro_top)) if macro_top else None}
+
+
 def topology_stats(g, labels, seed, target):
     report,q=evaluate_topology_metrics(g,labels,seed=seed)
     reach=report["reachability_preservation"]
@@ -469,7 +513,6 @@ def run(args):
                 for idx,(f,attacks) in enumerate(data):
                     print(f"{day} seed={seed} chunk={idx+1}/{len(data)}",flush=True)
                     n=len(f[0]); budget=max(1,int(np.ceil(.10*n))); sd=seed+idx
-                    emb,_=embedding(*f)
                     anchor=np.random.default_rng(args.sample_seed+idx).choice(n,min(256,n),replace=False)
                     _,rs,rv=exact_selection(f,anchor)
                     rare=np.zeros(n,dtype=bool)
@@ -477,11 +520,11 @@ def run(args):
                     selectors=[
                         ("proposed",lambda:select_representatives(*f,ratio=.10,seed=sd)),
                         ("random",lambda:np.random.default_rng(sd).choice(n,budget,replace=False)),
-                        ("kcenter_farthest_first",lambda:farthest_first(emb,budget,sd)),
-                        ("kmedoids_alternate",lambda:alternate_medoids(emb,budget,sd,args.medoid_iterations)[0])]
+                        ("kcenter_farthest_first",lambda:farthest_first(embedding(*f)[0],budget,sd)),
+                        ("kmedoids_alternate",lambda:alternate_medoids(embedding(*f)[0],budget,sd,args.medoid_iterations)[0])]
                     if args.cqd:
                         def cqd():
-                            raw_graph,_=build_indexed_graph(*f)
+                            raw_graph,_=build_indexed_graph(f[0].copy(),f[1],f[2])
                             structural=np.asarray(raw_graph.sum(axis=1)).ravel()
                             return select_representatives_scored(*f,structural_score=structural,ratio=.10,
                                       seed=sd,anchors=max(1,min(256,budget//4)),structural_weight=.25,
@@ -510,10 +553,10 @@ def run(args):
                         raise RuntimeError("production capacity violation")
                     variants=[
                         ("direct_scrac",lambda:p),
-                        ("complete_link_threshold",lambda:linkage_partition(sim,cc,"complete",threshold=TAU)),
-                        ("complete_link_capacity_cut",lambda:linkage_partition(sim,cc,"complete",threshold=TAU,cap=CAP)),
-                        ("complete_link_matched",lambda:linkage_partition(sim,cc,"complete",target_labels=p)),
-                        ("average_link_matched",lambda:linkage_partition(sim,cc,"average",target_labels=p)),
+                        ("complete_link_threshold",lambda:linkage_partition(mixed_similarity(*f_rep,*f_rep),cc,"complete",threshold=TAU)),
+                        ("complete_link_capacity_cut",lambda:linkage_partition(mixed_similarity(*f_rep,*f_rep),cc,"complete",threshold=TAU,cap=CAP)),
+                        ("complete_link_matched",lambda:linkage_partition(mixed_similarity(*f_rep,*f_rep),cc,"complete",target_labels=p)),
+                        ("average_link_matched",lambda:linkage_partition(mixed_similarity(*f_rep,*f_rep),cc,"average",target_labels=p)),
                         ("kmedoids_matched_unconstrained",lambda:alternate_medoids(embedding(*f_rep)[0],
                                            len(np.unique(p)),sd,args.medoid_iterations)[1]),
                         ("direct_no_size_penalty",lambda:direct_scrac(*f_rep,mass,topology_labels=cc,seed=sd,lambda_size=0)[0]),
@@ -527,6 +570,8 @@ def run(args):
                                "shared_graph_seconds":gt["seconds"]})
                     audit_graph(g,p,day,seed,"chunk",idx,pt)
                     if args.edge_audit:
+                        cr,ct=measured(lambda:candidate_recall(f_rep,sd))
+                        record("E","indexed_candidate_recall",day,seed,"chunk",idx,{**cr,**ct})
                         (exact,_),et=measured(lambda:build_graph(*f_rep))
                         e1=triu(exact,k=1).tocsr(); e2=triu(g,k=1).tocsr()
                         overlap=e1.multiply(e2).nnz

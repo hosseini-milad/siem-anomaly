@@ -53,9 +53,10 @@ self assignment for selected rows, strict >.85 and nonzero norm on both sides.
 This audit can differ numerically from production's float32 embedding scores.
 The actual production mapping is retained for B/C/D. Rarity proxy is the bottom
 10% by assigned similarity to a common fixed random anchor set, not semantic rarity.
-Selection timing includes each method's selection routine but shared embedding
-for K-center/K-medoids is prepared once outside timing; C/Q/D includes raw graph
-construction. Evaluation time is separate. This is not end-to-end speed.
+Selection timing includes each method's embedding construction and its native
+selection routine; production internally computes mapping/multiplicity, C/Q/D
+includes raw graph construction. Common exact evaluation time is separate.
+This is not end-to-end speed; native output contracts differ.
 
 B: fixed production representatives, mass, sparse graph and CC labels. Standard
 complete-link threshold cut; capacity-constrained complete-link dendrogram cut
@@ -65,8 +66,9 @@ to production group counts per CC; unconstrained K-medoids matched globally
 Raw coverage is measured against each group's retained record nearest its
 descriptor, not global BRR. Pairwise violations count all within-group pairs.
 Partition impurity is fraction of raw records disagreeing with their group's
-majority partition, not an intrusion detection metric. Shared similarity matrix
-and shared graph construction are excluded from assignment timing.
+majority partition, not an intrusion detection metric. Each linkage baseline computes its own similarity matrix within assignment
+timing. A separate shared similarity matrix is used only for evaluation.
+Shared input graph construction is excluded from assignment timing.
 
 C: common quotient-based structural comparison at production group count,
 with heavy-edge matching and random-edge matching. At daily level the input is
@@ -83,8 +85,11 @@ best mapping for already covered rows. The comparison count is an approximate
 count of scored pairs, not CPU instructions; exact/local nearest also returns
 own score from its matrix. No changes to structural membership.
 
-E: optional indexed vs exact final-edge recall/precision with identical
-coverage-first degree cap. This is NOT KD candidate recall before allocation.
+E: optional true KD candidate recall and exact-reranked top-k recall before
+degree allocation on up to 128 valid query representatives per chunk, compared
+against all valid representatives; plus indexed vs exact final-edge
+recall/precision with identical coverage-first degree cap. These are distinct
+metrics, each conditional on having eligible reference neighbors/edges.
 S: optional 5%, 15%, 20% production selection budgets; 10% in A. Coverage
 threshold curves (.75,.80,.85,.90,.95) in A/B/D/S; not a full regrouping sweep.
 

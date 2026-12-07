@@ -320,3 +320,6 @@ flowchart TD
 
 ## Paper V08 controlled baseline benchmark
 Added isolated `scripts.run_paper_baselines` and synthetic regression tests in `tests/test_ablation_runner.py`. A: production selector vs random, farthest-first, alternating K-medoids and optional C/Q/D. B: production Direct SCRAC vs threshold/capacity and matched linkage controls, matched unconstrained medoids and ablations. C: common quotient audit vs heavy/random edge matching, optional upstream Loukas. D: sampled-day structural/local/candidate/exact/fallback coverage. E/S: optional final-edge recall and selection budget sweep. No production changes. Outputs and sampling/timing limitations documented in `docs/PAPER_V08_BASELINES.md`. Real-data execution and CI pending; SC-FAGC/STPGC not implemented here.
+
+
+Paper V08 benchmark refinement: candidate_recall evaluates exact threshold-qualified top-k neighbor recall on sampled valid query representatives before graph allocation; final-edge recall remains separate. Embedding construction and linkage similarity matrix cost are included in each respective method's timing. C/Q/D uses a copy of the continuous feature matrix for raw graph construction to avoid mutation of the common input. Synthetic candidate recall regression added; CI and real data pending.

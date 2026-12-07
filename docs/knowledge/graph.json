@@ -2357,6 +2357,35 @@
         "tests/test_ablation_runner.py"
       ],
       "status": "implemented_pending_execution"
+    },
+    {
+      "qualified_name": "scripts.run_paper_baselines.candidate_recall",
+      "path": "scripts/run_paper_baselines.py",
+      "inputs": [
+        "transformed representative features",
+        "seed",
+        "sample query count",
+        "k",
+        "pool",
+        "eps"
+      ],
+      "outputs": [
+        "candidate and reranked top-k recall counts and rates"
+      ],
+      "calls": [
+        "preprocessing.reduction.embedding",
+        "graph.sc_fagc.mixed_similarity",
+        "scipy.spatial.cKDTree"
+      ],
+      "dependencies": [
+        "numpy",
+        "scipy"
+      ],
+      "stage": 8.2,
+      "tests": [
+        "tests/test_ablation_runner.py"
+      ],
+      "status": "implemented_pending_execution"
     }
   ],
   "symbol_fields": [
@@ -2619,7 +2648,7 @@
       "B constrained clustering",
       "C structural quotient",
       "D daily BRR",
-      "E optional final-edge audit",
+      "E optional KD candidate, reranked top-k and final-edge recall",
       "S optional selection budget sweep"
     ],
     "outputs": [

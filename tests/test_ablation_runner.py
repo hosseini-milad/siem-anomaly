@@ -135,3 +135,14 @@ def test_paper_baseline_runner_synthetic(tmp_path, monkeypatch):
     assert all(int(r["representatives"])==4 for r in rows if r["experiment"]=="A")
     assert all(float(r["mass_error"])==0 for r in rows if r["experiment"]=="B")
     assert (args.output/"summary.csv").exists()
+
+
+def test_paper_candidate_recall():
+    import numpy as np
+    from scripts.run_paper_baselines import candidate_recall
+    x=np.array([[1.,0.],[1.,.01],[1.,.02],[0.,1.],[0.,0.]])
+    f=(x,np.zeros((5,1)),np.zeros((5,1)))
+    r=candidate_recall(f,42,sample_queries=5,k=2,pool=4,eps=0)
+    assert r["query_count"]==4  # zero norm excluded
+    assert r["eligible_neighbors"]==6
+    assert r["candidate_recall"]==1 and r["reranked_topk_recall"]==1
