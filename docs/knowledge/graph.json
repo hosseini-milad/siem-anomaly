@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "status": "uncovered-row audit executed for 2026-06-21; aggregate residual count recorded; cross-day cluster analysis pending",
-  "current_stage": "Stage 8.3 — residual rare-behavior reporting added; 2026-06-21 real-data audit reviewed; multi-day breakdown pending",
+  "status": "BRR audit day-level results reviewed for 2026-06-21 (5 uncovered) and 2026-06-23 (0 uncovered); aggregate manuscript count remains 45; full daily reconciliation pending",
+  "current_stage": "Stage 8.3 — residual rare-behavior reporting; real-data BRR audits reviewed for 2026-06-21 and 2026-06-23",
   "nodes": [
     {
       "id": "data",
@@ -480,8 +480,8 @@
       "id": "residual_rare_behavior_reporting",
       "kind": "evaluation_concept",
       "stage": 8.3,
-      "status": "operational_definition_and_single_day_evidence_reported",
-      "description": "Compression-only auxiliary reporting layer. Operationally, a residual record is one whose best score against its structural assignment and the current representative set does not exceed BRR threshold tau=0.85. Residual records are retained and reported separately; they are not classified as attacks/anomalies, not used to train a detector, and not inserted into the primary structural or temporal hierarchy. Label/partition information is used only post hoc to describe composition. This uncovered-coverage definition is distinct from the separate low-structural-mass rarity proxy."
+      "status": "operational_definition_and_two_day_evidence_reported",
+      "description": "Compression-only auxiliary reporting layer. Operationally, a residual record is one whose best score against the structural assignment and current representative set does not exceed BRR threshold tau=0.85. Residual records are retained and reported separately; they are not classified as attacks/anomalies and are not inserted into the primary structural or temporal hierarchy. Labels are not used in feature extraction, similarity computation or clustering; partition composition is inspected only post hoc. This uncovered-coverage definition is distinct from the separate low-structural-mass C/Q/D rarity proxy. Day-level evidence now includes 2026-06-21 (5 residual rows, four clusters) and 2026-06-23 (0 residual rows)."
     },
     {
       "id": "uncovered_row_day21_result",
@@ -489,6 +489,13 @@
       "stage": 8.3,
       "status": "reviewed_numeric_summary_only",
       "description": "2026-06-21: 307,988 raw rows; 477 existing representatives; 5 BRR-uncovered rows (0.00162344%); four strict Complete-Link clusters with sizes [1,1,2,1], three singletons and one two-row cluster. The two-row cluster has pairwise mixed similarity 0.852242, strictly above tau=0.85; its members' BRR scores are 0.841872 and 0.849768. All five residual rows are Normal in post-hoc partition counts. Clustering is label-blind. Raw rows and source paths remain local."
+    },
+    {
+      "id": "uncovered_row_day23_result",
+      "kind": "local_evaluation_result",
+      "stage": 8.3,
+      "status": "reviewed_numeric_summary_only",
+      "description": "2026-06-23: 2,967,670 raw rows evaluated; 1,043 existing representatives; BRR threshold 0.85; zero uncovered rows (0%). No residual pairs or clusters. uncovered_rows.csv, residual_clusters.csv and pairwise_similarity.csv are empty. Report validation confirms BRR indices/candidates/scores match and recomputed similarity matches saved evaluation. Label-blind audit. Zero residuals are scoped to this date, representative set and threshold; they do not prove absence of rare behavior or global coverage."
     }
   ],
   "edges": [
@@ -883,6 +890,12 @@
       "from": "uncovered_row_day21_result",
       "to": "residual_rare_behavior_reporting",
       "relation": "single_day_empirical_example",
+      "status": "reviewed"
+    },
+    {
+      "from": "uncovered_row_day23_result",
+      "to": "residual_rare_behavior_reporting",
+      "relation": "zero_residual_day_level_audit_example",
       "status": "reviewed"
     }
   ],
@@ -2331,7 +2344,7 @@
     "Replicate ablations on multiple independent days and report runtime and peak RAM.",
     "Review whether disabling the hard K gate changes group-size tails under the retained cubic size penalty.",
     "Decide whether a later ablation stage should propagate the chunk-level variants through the daily/monthly/yearly temporal hierarchy.",
-    "Obtain standalone BRR audit outputs for additional days, including 2026-06-23 if available, then reconcile daily residual counts against the aggregate 45 without double counting. Keep cross-day clustering diagnostic and separate from the primary hierarchy unless explicitly validated."
+    "Obtain BRR audit outputs for the remaining dates in the 20-day window and reconcile the day-level residual counts against the aggregate 45 without double counting. Keep residual clusters diagnostic and separate from the primary hierarchy."
   ],
   "profile_summary": {
     "rows": 48759366,
@@ -2420,6 +2433,10 @@
     {
       "date": "2026-12-07",
       "decision": "Scope clarification and residual rare-behavior evidence: this study is limited to record compression, traceable hierarchical behavioral graph construction, and reporting of underrepresented residual behavior; downstream attack/anomaly detection and PR-AUC/F1 evaluation are out of scope. BRR residuals are operationally records whose best similarity to the assigned/current representative set is <=0.85. They are reported in an auxiliary layer, not inserted into the primary hierarchy. The aggregate manuscript reports 45 residual rows among 45,581,516 raw rows; the separately audited 2026-06-21 run has 5/307,988 residual rows, grouped into [1,1,2,1], with a two-row pair similarity of 0.852242 and all five Normal post hoc. The day-21 count must not be added to the aggregate. No separate 2026-06-23 report was supplied."
+    },
+    {
+      "date": "2026-12-07",
+      "decision": "Reviewed the standalone 2026-06-23 BRR audit: 2,967,670 rows, 1,043 representatives, zero uncovered rows, and no residual pairs/clusters at tau=0.85. The three residual CSV outputs are empty and the report's index/candidate/score and recomputed-similarity validation flags are true. This is a date- and representative-set-specific zero-residual result, not evidence that rare behaviors are absent. Update the manuscript with this alongside the previously reviewed 2026-06-21 audit; do not add daily counts to the aggregate 45."
     }
   ],
   "direct_scrac_integration": {
@@ -2555,7 +2572,7 @@
     "source_partition_directories_used_only_for_file_discovery": true
   },
   "uncovered_row_audit": {
-    "status": "single_day_real_data_run_confirmed_multi_day_breakdown_pending",
+    "status": "two_day_real_data_audits_reviewed_full_daily_reconciliation_pending",
     "entrypoint": "scripts.analyze_uncovered_rows.run",
     "algorithm": "deterministic agglomerative strict Complete-Link on exact mixed similarity",
     "inputs": [
@@ -2625,8 +2642,36 @@
       }
     },
     "day_2026_06_23": {
-      "separate_report_received": false,
-      "note": "The date lies within the reported 20-day interval, but no standalone day-level audit artifact was supplied; do not assert a daily count or cluster structure."
+      "separate_report_received": true,
+      "raw_rows": 2967670,
+      "representatives": 1043,
+      "uncovered_rows": 0,
+      "uncovered_fraction": 0,
+      "brr_threshold": 0.85,
+      "cluster_threshold": 0.85,
+      "cluster_method": "deterministic agglomerative strict Complete-Link on exact mixed similarity",
+      "strict_merge_rule": "minimum cross-cluster pair similarity must be strictly greater than 0.85",
+      "cluster_count": 0,
+      "cluster_sizes": [],
+      "singleton_count": 0,
+      "pairwise_pairs": 0,
+      "labels_used_for_clustering": false,
+      "partition_counts_posthoc": {
+        "attacks": 0,
+        "normal": 0,
+        "other": 0
+      },
+      "validation": {
+        "brr_indices_candidates_and_scores_match": true,
+        "raw_rows_reconstructed_in_evaluation_order": 0,
+        "recomputed_similarity_matches_saved_evaluation": true
+      },
+      "outputs": {
+        "uncovered_rows_empty": true,
+        "residual_clusters_empty": true,
+        "pairwise_similarity_empty": true
+      },
+      "interpretation": "No BRR-uncovered raw rows or residual clusters were found on this date under the evaluated representative set and threshold. This does not establish that rare behaviors are absent or that all behaviors are covered globally."
     },
     "research_scope": "compression and hierarchical behavioral graph construction, plus separate reporting of residual underrepresented behavior; no downstream attack/anomaly detector or data-exploitation task"
   }

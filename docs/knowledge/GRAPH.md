@@ -328,7 +328,7 @@ A record is BRR-uncovered when `s_i^* <= tau`, with `tau=0.85` in the reported r
 - Aggregate manuscript result: 45 uncovered rows reported for a dataset of 45,581,516 raw rows. The count-based residual fraction is approximately 0.0000987%; this count must not be conflated with the separately defined weighted coverage or direct assignment coverage metrics.
 - Standalone 2026-06-21 audit: 307,988 raw rows, 477 representatives, 5 uncovered rows (0.00162344%). Exact mixed-similarity Complete-Link at strict `>0.85` produced four residual clusters of sizes `[1,1,2,1]`: three singletons and one two-row cluster.
 - The two-row residual cluster has pairwise similarity `0.8522420218`; its members' BRR scores against the current representative set are `0.8418717736` and `0.8497680364`. All five rows were Normal in post-hoc partition counts. Partition metadata did not enter feature extraction, similarity computation, or clustering.
-- The day-21 count is a daily breakdown and must not be added to the aggregate 45. A separate 2026-06-23 report was not supplied; no day-specific count or cluster structure is asserted for that date.
+- The day-21 count is a daily breakdown and must not be added to the aggregate 45. The standalone 2026-06-23 audit is now available: 2,967,670 raw rows, 1,043 representatives, zero uncovered rows (0%), and no residual pairs or clusters. Its uncovered_rows.csv, residual_clusters.csv and pairwise_similarity.csv outputs are empty; validation confirms BRR indices/candidates/scores and recomputed similarities match. Zero residuals apply only to this date, representative set and threshold and do not prove rare behaviors are absent. Full daily reconciliation against the aggregate 45 remains pending.
 
 The residual records remain outside the primary structural mapping, daily quotient, and monthly hierarchy. This is a reporting layer for compression coverage, not data exploitation or downstream security classification. Raw rows, source paths and pairwise CSVs remain local; only aggregate metrics are recorded here.
 
@@ -342,3 +342,8 @@ flowchart TD
   F --> G[Report cluster sizes, cohesion and post-hoc partition counts]
   G -. no feedback .-> H[Primary hierarchical compression graph]
 ```
+
+
+### 2026-06-23 BRR audit update
+
+The standalone day-level report is now reviewed: 2,967,670 raw rows, 1,043 existing representatives, threshold 0.85, and zero uncovered rows (0%). There are no residual pairs or clusters; the three residual CSV outputs are empty. The report confirms BRR index/candidate/score consistency and recomputed-similarity agreement. This is a date-specific coverage result, not evidence that rare behavior is absent or that the full dataset is globally covered. Do not add daily counts to the aggregate 45; full daily reconciliation remains open.
