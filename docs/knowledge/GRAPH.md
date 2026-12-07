@@ -296,3 +296,46 @@ Implementation status: selector, capacity toggle, quotient diagnostics, runner a
 
 
 Ablation scope: C/Q/D ablations apply to the first-stage raw-chunk reduction. Direct SCRAC's internal priority-seed selector is held fixed. Current runner stops after chunk-level SCRAC and quotient representation diagnostics; daily/monthly/yearly temporal hierarchy is not recomputed.
+
+
+## Paper V08 baseline runner (experimental)
+```mermaid
+flowchart TD
+  A[Fixed temporal sample and frozen transform] --> B[Selection baselines A]
+  A --> C[Production selector and indexed graph]
+  C --> D[Clustering baselines B]
+  D --> E[Common structural quotient audit C]
+  C --> F[Production daily representatives]
+  F --> G[Independent BRR comparison D]
+  C --> H[Optional edge audit E]
+  A --> I[Optional budget sweep S]
+  B --> J[Aggregate JSONL and CSV]
+  D --> J
+  E --> J
+  G --> J
+  H --> J
+  I --> J
+```
+
+
+## Paper V08 controlled baseline benchmark
+Added isolated `scripts.run_paper_baselines` and synthetic regression tests in `tests/test_ablation_runner.py`. A: production selector vs random, farthest-first, alternating K-medoids and optional C/Q/D. B: production Direct SCRAC vs threshold/capacity and matched linkage controls, matched unconstrained medoids and ablations. C: common quotient audit vs heavy/random edge matching, optional upstream Loukas. D: sampled-day structural/local/candidate/exact/fallback coverage. E/S: optional final-edge recall and selection budget sweep. No production changes. Outputs and sampling/timing limitations documented in `docs/PAPER_V08_BASELINES.md`. Real-data execution and CI pending; SC-FAGC/STPGC not implemented here.
+
+
+Paper V08 benchmark refinement: candidate_recall evaluates exact threshold-qualified top-k neighbor recall on sampled valid query representatives before graph allocation; final-edge recall remains separate. Embedding construction and linkage similarity matrix cost are included in each respective method's timing. C/Q/D uses a copy of the continuous feature matrix for raw graph construction to avoid mutation of the common input. Synthetic candidate recall regression added; CI and real data pending.
+
+
+## Paper V09 cost and scalability follow-up (experimental)
+Added `graph.direct_scrac_blocked.direct_scrac_blocked` with bounded similarity blocks, vectorized group scores and reference arithmetic for boundary/tie rechecks. Original production untouched. `scripts.run_scrac_scalability.run` evaluates isolated original/blocked/condensed Complete-Link on historical daily descriptors at nested sizes, optional separate-day parameter calibration and parity checks. `scripts.paper_runtime_repro.collect` extracts actual historical durations and disjoint storage inventory; `profile` measures the unmodified full pipeline on explicit days; `fingerprint` hashes worktree code and transform; `compare_runs` checks scientific numerical repeatability. Synthetic regression tests added; real-data parity, performance and reproducibility pending. See docs/PAPER_V09_FOLLOWUP.md.
+
+```mermaid
+flowchart TD
+  A[Historical daily atoms] --> B[Isolated original and blocked SCRAC]
+  A --> C[Condensed Complete-Link]
+  B --> D[Partition parity and quality/time/RSS]
+  C --> D
+  E[Historical reports] --> F[Cost and storage inventory]
+  G[Production pipeline] --> H[Live measured stage profile]
+  I[Local and expected code] --> J[Fingerprint]
+  K[Repeated numerical outputs] --> L[Repeatability audit]
+```
